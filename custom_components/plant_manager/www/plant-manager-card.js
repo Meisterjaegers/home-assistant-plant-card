@@ -8,6 +8,7 @@ class PlantManagerCard extends HTMLElement {
     this.loading = false;
     this.loaded = false;
     this.editingPlant = null;
+    this.editMode = false;
   }
 
   setConfig() {
@@ -110,13 +111,20 @@ class PlantManagerCard extends HTMLElement {
     style.textContent = `
       :host { display: block; }
       ha-card { padding: 16px; }
+      .toolbar { display: flex; align-items: center; justify-content: space-between;
+        gap: 12px; margin-bottom: 16px; }
+      .toolbar details { margin: 0; }
       details { margin-bottom: 16px; }
       summary { cursor: pointer; font-weight: 500; padding: 8px 0; }
+      .edit-toggle { display: inline-flex; align-items: center; gap: 6px;
+        cursor: pointer; white-space: nowrap; }
+      .edit-toggle input { width: 16px; height: 16px; margin: 0; padding: 0; }
       form, .filters { display: grid; gap: 8px; }
       input, button, select { box-sizing: border-box; font: inherit; padding: 8px; }
       .plant { border-top: 1px solid var(--divider-color); padding: 12px 0; }
       .actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
       .icon-button { display: inline-grid; place-items: center; min-width: 36px;
+        padding: 8px; border: 0; border-radius: 50%; background: transparent;
         color: var(--primary-text-color); cursor: pointer; }
       .icon-button svg { width: 20px; height: 20px; fill: currentColor; }
       .meta, .tags { color: var(--secondary-text-color); }
@@ -157,7 +165,25 @@ class PlantManagerCard extends HTMLElement {
       this.savePlant(form);
     });
     formDetails.append(form);
-    card.append(formDetails);
+    const toolbar = document.createElement("div");
+    toolbar.className = "toolbar";
+    toolbar.append(formDetails);
+    const editLabel = document.createElement("label");
+    editLabel.className = "edit-toggle";
+    const editToggle = document.createElement("input");
+    editToggle.type = "checkbox";
+    editToggle.checked = this.editMode;
+    editToggle.setAttribute("aria-label", "Bearbeiten");
+    editToggle.addEventListener("change", () => {
+      this.editMode = editToggle.checked;
+      if (!this.editMode) this.editingPlant = null;
+      this.render();
+    });
+    const editText = document.createElement("span");
+    editText.textContent = "Bearbeiten";
+    editLabel.append(editToggle, editText);
+    toolbar.append(editLabel);
+    card.append(toolbar);
 
     const filters = document.createElement("div");
     filters.className = "filters";
@@ -224,32 +250,45 @@ class PlantManagerCard extends HTMLElement {
         tagList.append(label);
       });
       item.append(tagList);
-      const actions = document.createElement("div");
-      actions.className = "actions";
-      const edit = document.createElement("button");
-      edit.type = "button";
-      edit.className = "icon-button";
-      edit.setAttribute("aria-label", `${plant.name} bearbeiten`);
-      edit.title = "Bearbeiten";
-      const pencil = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      pencil.setAttribute("viewBox", "0 0 24 24");
-      pencil.setAttribute("aria-hidden", "true");
-      const pencilPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      pencilPath.setAttribute(
-        "d",
-        "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm17.71-10.04a1 1 0 0 0 0-1.42l-2.5-2.5a1 1 0 0 0-1.42 0l-1.83 1.83 3.75 3.75 2-1.66z",
-      );
-      pencil.append(pencilPath);
-      edit.append(pencil);
-      edit.addEventListener("click", () => this.editPlant(plant));
-      actions.append(edit);
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.textContent = "Löschen";
-      remove.setAttribute("aria-label", `${plant.name} löschen`);
-      remove.addEventListener("click", () => this.deletePlant(plant.id));
-      actions.append(remove);
-      item.append(actions);
+      if (this.editMode) {
+        const actions = document.createElement("div");
+        actions.className = "actions";
+        const edit = document.createElement("button");
+        edit.type = "button";
+        edit.className = "icon-button";
+        edit.setAttribute("aria-label", `${plant.name} bearbeiten`);
+        edit.title = "Bearbeiten";
+        const pencil = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        pencil.setAttribute("viewBox", "0 0 24 24");
+        pencil.setAttribute("aria-hidden", "true");
+        const pencilPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        pencilPath.setAttribute(
+          "d",
+          "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm17.71-10.04a1 1 0 0 0 0-1.42l-2.5-2.5a1 1 0 0 0-1.42 0l-1.83 1.83 3.75 3.75 2-1.66z",
+        );
+        pencil.append(pencilPath);
+        edit.append(pencil);
+        edit.addEventListener("click", () => this.editPlant(plant));
+        actions.append(edit);
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "icon-button";
+        remove.setAttribute("aria-label", `${plant.name} löschen`);
+        remove.title = "Löschen";
+        const trash = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        trash.setAttribute("viewBox", "0 0 24 24");
+        trash.setAttribute("aria-hidden", "true");
+        const trashPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        trashPath.setAttribute(
+          "d",
+          "M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z",
+        );
+        trash.append(trashPath);
+        remove.append(trash);
+        remove.addEventListener("click", () => this.deletePlant(plant.id));
+        actions.append(remove);
+        item.append(actions);
+      }
       card.append(item);
     });
     this.shadowRoot.append(card);
