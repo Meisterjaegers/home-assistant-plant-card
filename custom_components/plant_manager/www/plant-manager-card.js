@@ -1,13 +1,13 @@
-class PlantManagerCard extends HTMLElement {
+class CollectionManagerCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this.plants = [];
+    this.items = [];
     this.filter = "";
     this.tagFilter = "";
     this.loading = false;
     this.loaded = false;
-    this.editingPlant = null;
+    this.editingItem = null;
     this.editMode = false;
     this.addFormOpen = false;
   }
@@ -16,83 +16,99 @@ class PlantManagerCard extends HTMLElement {
     this.render();
   }
 
+  get collection() {
+    return this.constructor.collection;
+  }
+
+  get entity() {
+    return this.constructor.entity;
+  }
+
+  get plural() {
+    return this.constructor.plural;
+  }
+
+  get nameLabel() {
+    return this.constructor.nameLabel;
+  }
+
   set hass(hass) {
     this._hass = hass;
     if (!this.loaded) {
       this.loaded = true;
-      this.loadPlants();
+      this.loadItems();
     }
   }
 
-  async loadPlants() {
+  async loadItems() {
     if (this.loading) return;
     this.loading = true;
     try {
-      const result = await this._hass.callApi("GET", "plant_manager/plants");
-      this.plants = result.plants || [];
+      const result = await this._hass.callApi("GET", `plant_manager/${this.collection}`);
+      this.items = result[this.collection] || [];
       this.error = "";
     } catch (error) {
-      this.error = "Pflanzen konnten nicht geladen werden. Prüfe die Integration.";
+      this.error = `${this.plural} konnten nicht geladen werden. Prüfe die Integration.`;
     } finally {
       this.loading = false;
       this.render();
     }
   }
 
-  async savePlant(form) {
+  async saveItem(form) {
     const data = new FormData(form);
     const tags = String(data.get("tags") || "")
       .split(",")
       .map((tag) => tag.trim())
       .filter(Boolean);
-    const plant = {
+    const item = {
       name: data.get("name"),
       species: data.get("species"),
       location: data.get("location"),
       tags,
     };
     try {
-      if (this.editingPlant) {
-        await this._hass.callApi("PUT", "plant_manager/plants", {
-          ...plant,
-          id: this.editingPlant.id,
+      if (this.editingItem) {
+        await this._hass.callApi("PUT", `plant_manager/${this.collection}`, {
+          ...item,
+          id: this.editingItem.id,
         });
-        this.editingPlant = null;
+        this.editingItem = null;
         this.addFormOpen = false;
       } else {
-        await this._hass.callApi("POST", "plant_manager/plants", plant);
+        await this._hass.callApi("POST", `plant_manager/${this.collection}`, item);
         this.addFormOpen = false;
       }
-      await this.loadPlants();
+      await this.loadItems();
     } catch (error) {
-      this.error = "Pflanze konnte nicht gespeichert werden. Prüfe die Eingaben.";
+      this.error = `${this.entity} konnte nicht gespeichert werden. Prüfe die Eingaben.`;
       this.render();
     }
   }
 
-  editPlant(plant) {
-    this.editingPlant = { ...plant, tags: [...(plant.tags || [])] };
+  editItem(item) {
+    this.editingItem = { ...item, tags: [...(item.tags || [])] };
     this.addFormOpen = true;
     this.render();
     this.shadowRoot.querySelector('[name="name"]').focus();
   }
 
   cancelEdit() {
-    this.editingPlant = null;
+    this.editingItem = null;
     this.addFormOpen = false;
     this.render();
   }
 
-  async deletePlant(id) {
+  async deleteItem(id) {
     try {
-      await this._hass.callApi("DELETE", "plant_manager/plants", { id });
-      if (this.editingPlant && this.editingPlant.id === id) {
-        this.editingPlant = null;
+      await this._hass.callApi("DELETE", `plant_manager/${this.collection}`, { id });
+      if (this.editingItem && this.editingItem.id === id) {
+        this.editingItem = null;
         this.addFormOpen = false;
       }
-      await this.loadPlants();
+      await this.loadItems();
     } catch (error) {
-      this.error = "Pflanze konnte nicht gelöscht werden.";
+      this.error = `${this.entity} konnte nicht gelöscht werden.`;
       this.render();
     }
   }
@@ -101,15 +117,16 @@ class PlantManagerCard extends HTMLElement {
     if (!this.shadowRoot) return;
     const activeElement = this.shadowRoot.activeElement;
     const activeControl = activeElement && activeElement.getAttribute("aria-label");
-    const selectionStart = activeControl === "Pflanzen suchen" ? activeElement.selectionStart : null;
-    const selectionEnd = activeControl === "Pflanzen suchen" ? activeElement.selectionEnd : null;
-    const tags = [...new Set(this.plants.flatMap((plant) => plant.tags || []))].sort();
+    const searchLabel = `${this.plural} suchen`;
+    const selectionStart = activeControl === searchLabel ? activeElement.selectionStart : null;
+    const selectionEnd = activeControl === searchLabel ? activeElement.selectionEnd : null;
+    const tags = [...new Set(this.items.flatMap((item) => item.tags || []))].sort();
     if (!tags.includes(this.tagFilter)) this.tagFilter = "";
-    const filtered = this.plants.filter((plant) => {
+    const filtered = this.items.filter((item) => {
       const query = this.filter.toLocaleLowerCase();
-      const matchesText = [plant.name, plant.species, plant.location]
+      const matchesText = [item.name, item.species, item.location]
         .some((value) => (value || "").toLocaleLowerCase().includes(query));
-      return matchesText && (!this.tagFilter || (plant.tags || []).includes(this.tagFilter));
+      return matchesText && (!this.tagFilter || (item.tags || []).includes(this.tagFilter));
     });
 
     this.shadowRoot.replaceChildren();
@@ -211,14 +228,14 @@ class PlantManagerCard extends HTMLElement {
         border-color: var(--primary-color, #007aff);
         outline: 2px solid color-mix(in srgb, var(--primary-color, #007aff) 22%, transparent);
       }
-      .plant {
+      .entry {
         margin-top: 12px;
         padding: 14px;
         border: 1px solid var(--divider-color, rgba(60, 60, 67, 0.12));
         border-radius: 16px;
         background: var(--secondary-background-color, #f2f2f7);
       }
-      .plant strong { font-size: 16px; font-weight: 600; }
+      .entry strong { font-size: 16px; font-weight: 600; }
       .actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
       .icon-button {
         display: inline-grid;
@@ -273,10 +290,12 @@ class PlantManagerCard extends HTMLElement {
       const addToggle = document.createElement("button");
       addToggle.type = "button";
       addToggle.className = "add-toggle";
-      addToggle.textContent = this.editingPlant ? "Bearbeitung abbrechen" : "Pflanze hinzufügen";
+      addToggle.textContent = this.editingItem
+        ? "Bearbeitung abbrechen"
+        : `${this.entity} hinzufügen`;
       addToggle.setAttribute("aria-expanded", String(this.addFormOpen));
       addToggle.addEventListener("click", () => {
-        if (this.editingPlant) {
+        if (this.editingItem) {
           this.cancelEdit();
           return;
         }
@@ -295,7 +314,7 @@ class PlantManagerCard extends HTMLElement {
     editToggle.addEventListener("change", () => {
       this.editMode = editToggle.checked;
       if (!this.editMode) {
-        this.editingPlant = null;
+        this.editingItem = null;
         this.addFormOpen = false;
       }
       this.render();
@@ -310,17 +329,17 @@ class PlantManagerCard extends HTMLElement {
       const form = document.createElement("form");
       form.className = "plant-form";
       form.innerHTML = `
-        <input name="name" aria-label="Pflanzenname" placeholder="Pflanzenname" required>
+        <input name="name" aria-label="${this.nameLabel}" placeholder="${this.nameLabel}" required>
         <input name="species" aria-label="Art" placeholder="Art (optional)">
         <input name="location" aria-label="Standort" placeholder="Standort (optional)">
         <input name="tags" aria-label="Tags" placeholder="Tags, durch Kommas getrennt">
-        <button type="submit">${this.editingPlant ? "Änderungen speichern" : "Pflanze hinzufügen"}</button>
+        <button type="submit">${this.editingItem ? "Änderungen speichern" : `${this.entity} hinzufügen`}</button>
       `;
-      if (this.editingPlant) {
-        form.elements.namedItem("name").value = this.editingPlant.name;
-        form.elements.namedItem("species").value = this.editingPlant.species || "";
-        form.elements.namedItem("location").value = this.editingPlant.location || "";
-        form.elements.namedItem("tags").value = (this.editingPlant.tags || []).join(", ");
+      if (this.editingItem) {
+        form.elements.namedItem("name").value = this.editingItem.name;
+        form.elements.namedItem("species").value = this.editingItem.species || "";
+        form.elements.namedItem("location").value = this.editingItem.location || "";
+        form.elements.namedItem("tags").value = (this.editingItem.tags || []).join(", ");
         const cancel = document.createElement("button");
         cancel.type = "button";
         cancel.textContent = "Abbrechen";
@@ -329,7 +348,7 @@ class PlantManagerCard extends HTMLElement {
       }
       form.addEventListener("submit", (event) => {
         event.preventDefault();
-        this.savePlant(form);
+        this.saveItem(form);
       });
       card.append(form);
     }
@@ -338,8 +357,8 @@ class PlantManagerCard extends HTMLElement {
     filters.className = "filters";
     const search = document.createElement("input");
     search.type = "search";
-    search.placeholder = "Name, Art oder Standort suchen";
-    search.setAttribute("aria-label", "Pflanzen suchen");
+    search.placeholder = `Name, Art oder Standort suchen`;
+    search.setAttribute("aria-label", `${this.plural} suchen`);
     search.value = this.filter;
     search.addEventListener("input", () => {
       this.filter = search.value;
@@ -363,23 +382,23 @@ class PlantManagerCard extends HTMLElement {
       error.textContent = this.error;
       card.append(error);
     }
-    if (this.loading && this.plants.length === 0) {
+    if (this.loading && this.items.length === 0) {
       const loading = document.createElement("p");
-      loading.textContent = "Pflanzen werden geladen…";
+      loading.textContent = `${this.plural} werden geladen…`;
       card.append(loading);
     }
     if (filtered.length === 0 && !this.loading) {
       const empty = document.createElement("p");
-      empty.textContent = "Keine Pflanzen für diesen Filter gefunden.";
+      empty.textContent = `Keine ${this.plural} für diesen Filter gefunden.`;
       card.append(empty);
     }
-    filtered.forEach((plant) => {
+    filtered.forEach((entry) => {
       const item = document.createElement("section");
-      item.className = "plant";
+      item.className = "entry";
       const name = document.createElement("strong");
-      name.textContent = plant.name;
+      name.textContent = entry.name;
       item.append(name);
-      const details = [plant.species, plant.location].filter(Boolean).join(" · ");
+      const details = [entry.species, entry.location].filter(Boolean).join(" · ");
       if (details) {
         const meta = document.createElement("div");
         meta.className = "meta";
@@ -388,7 +407,7 @@ class PlantManagerCard extends HTMLElement {
       }
       const tagList = document.createElement("div");
       tagList.className = "tags";
-      (plant.tags || []).forEach((tag) => {
+      (entry.tags || []).forEach((tag) => {
         const label = document.createElement("span");
         label.className = "tag";
         label.textContent = tag;
@@ -401,7 +420,7 @@ class PlantManagerCard extends HTMLElement {
         const edit = document.createElement("button");
         edit.type = "button";
         edit.className = "icon-button";
-        edit.setAttribute("aria-label", `${plant.name} bearbeiten`);
+        edit.setAttribute("aria-label", `${entry.name} bearbeiten`);
         edit.title = "Bearbeiten";
         const pencil = document.createElementNS("http://www.w3.org/2000/svg", "svg");
         pencil.setAttribute("viewBox", "0 0 24 24");
@@ -413,12 +432,12 @@ class PlantManagerCard extends HTMLElement {
         );
         pencil.append(pencilPath);
         edit.append(pencil);
-        edit.addEventListener("click", () => this.editPlant(plant));
+        edit.addEventListener("click", () => this.editItem(entry));
         actions.append(edit);
         const remove = document.createElement("button");
         remove.type = "button";
         remove.className = "icon-button";
-        remove.setAttribute("aria-label", `${plant.name} löschen`);
+        remove.setAttribute("aria-label", `${entry.name} löschen`);
         remove.title = "Löschen";
         const trash = document.createElementNS("http://www.w3.org/2000/svg", "svg");
         trash.setAttribute("viewBox", "0 0 24 24");
@@ -430,15 +449,15 @@ class PlantManagerCard extends HTMLElement {
         );
         trash.append(trashPath);
         remove.append(trash);
-        remove.addEventListener("click", () => this.deletePlant(plant.id));
+        remove.addEventListener("click", () => this.deleteItem(entry.id));
         actions.append(remove);
         item.append(actions);
       }
       card.append(item);
     });
     this.shadowRoot.append(card);
-    if (activeControl === "Pflanzen suchen") {
-      const nextSearch = this.shadowRoot.querySelector('[aria-label="Pflanzen suchen"]');
+    if (activeControl === searchLabel) {
+      const nextSearch = this.shadowRoot.querySelector(`[aria-label="${searchLabel}"]`);
       nextSearch.focus();
       nextSearch.setSelectionRange(selectionStart, selectionEnd);
     } else if (activeControl === "Nach Tag filtern") {
@@ -451,4 +470,17 @@ class PlantManagerCard extends HTMLElement {
   }
 }
 
+class PlantManagerCard extends CollectionManagerCard {}
+PlantManagerCard.collection = "plants";
+PlantManagerCard.entity = "Pflanze";
+PlantManagerCard.plural = "Pflanzen";
+PlantManagerCard.nameLabel = "Pflanzenname";
+
+class CoralManagerCard extends CollectionManagerCard {}
+CoralManagerCard.collection = "corals";
+CoralManagerCard.entity = "Koralle";
+CoralManagerCard.plural = "Korallen";
+CoralManagerCard.nameLabel = "Korallenname";
+
 customElements.define("plant-manager-card", PlantManagerCard);
+customElements.define("coral-manager-card", CoralManagerCard);

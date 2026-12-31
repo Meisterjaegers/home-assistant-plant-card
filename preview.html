@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Pflanzenkarte – Vorschau</title>
+    <title>Pflanzen- und Korallenkarten – Vorschau</title>
     <style>
       :root {
         color-scheme: light;
@@ -46,6 +46,17 @@
       main {
         width: min(100%, 480px);
         margin: 0 auto;
+        display: grid;
+        gap: 24px;
+      }
+
+      .preview-label {
+        margin: 0 0 8px 4px;
+        color: var(--secondary-text-color);
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
       }
 
       ha-card {
@@ -61,7 +72,14 @@
   </head>
   <body>
     <main>
-      <plant-manager-card></plant-manager-card>
+      <section>
+        <p class="preview-label">Pflanzenkarte</p>
+        <plant-manager-card></plant-manager-card>
+      </section>
+      <section>
+        <p class="preview-label">Korallenkarte</p>
+        <coral-manager-card></coral-manager-card>
+      </section>
     </main>
     <script>
       window.addEventListener("DOMContentLoaded", () => {
@@ -92,41 +110,70 @@
           },
         ];
 
+        const sampleCorals = [
+          {
+            id: "acropora",
+            name: "Acropora",
+            species: "Acropora millepora",
+            location: "Riffbecken · obere Zone",
+            tags: ["SPS", "Starkes Licht", "Starke Strömung"],
+            notes: "",
+          },
+          {
+            id: "euphyllia",
+            name: "Fackelkoralle",
+            species: "Euphyllia glabrescens",
+            location: "Riffbecken · mittlere Zone",
+            tags: ["LPS", "Moderates Licht"],
+            notes: "",
+          },
+        ];
+
+        const sampleCollections = {
+          plants: samplePlants,
+          corals: sampleCorals,
+        };
+
         const hass = {
           async callApi(method, path, body) {
-            if (path !== "plant_manager/plants") {
+            const collection = path.split("/").pop();
+            const entries = sampleCollections[collection];
+            if (!entries) {
               throw new Error(`Unbekannter Vorschau-Endpunkt: ${path}`);
             }
             if (method === "GET") {
-              return { plants: samplePlants.map((plant) => ({ ...plant, tags: [...plant.tags] })) };
+              return {
+                [collection]: entries.map((entry) => ({ ...entry, tags: [...entry.tags] })),
+              };
             }
             if (method === "POST") {
-              samplePlants.push({ ...body, id: `preview-${Date.now()}` });
-              return samplePlants[samplePlants.length - 1];
+              entries.push({ ...body, id: `preview-${Date.now()}` });
+              return entries[entries.length - 1];
             }
             if (method === "PUT") {
-              const index = samplePlants.findIndex((plant) => plant.id === body.id);
-              if (index === -1) throw new Error("Pflanze nicht gefunden");
-              samplePlants[index] = {
-                ...samplePlants[index],
+              const index = entries.findIndex((entry) => entry.id === body.id);
+              if (index === -1) throw new Error("Eintrag nicht gefunden");
+              entries[index] = {
+                ...entries[index],
                 ...body,
                 tags: [...body.tags],
               };
-              return samplePlants[index];
+              return entries[index];
             }
             if (method === "DELETE") {
-              const index = samplePlants.findIndex((plant) => plant.id === body.id);
-              if (index === -1) throw new Error("Pflanze nicht gefunden");
-              samplePlants.splice(index, 1);
+              const index = entries.findIndex((entry) => entry.id === body.id);
+              if (index === -1) throw new Error("Eintrag nicht gefunden");
+              entries.splice(index, 1);
               return { success: true };
             }
             throw new Error(`Nicht unterstützte Vorschau-Anfrage: ${method}`);
           },
         };
 
-        const card = document.querySelector("plant-manager-card");
-        card.setConfig({});
-        card.hass = hass;
+        document.querySelectorAll("plant-manager-card, coral-manager-card").forEach((card) => {
+          card.setConfig({});
+          card.hass = hass;
+        });
       });
     </script>
   </body>
