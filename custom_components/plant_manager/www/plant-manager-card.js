@@ -118,7 +118,33 @@ class PlantManagerCard extends HTMLElement {
       summary { cursor: pointer; font-weight: 500; padding: 8px 0; }
       .edit-toggle { display: inline-flex; align-items: center; gap: 6px;
         cursor: pointer; white-space: nowrap; }
-      .edit-toggle input { width: 16px; height: 16px; margin: 0; padding: 0; }
+      .edit-toggle input {
+        appearance: none;
+        position: relative;
+        width: 38px;
+        height: 22px;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        border-radius: 999px;
+        background: var(--secondary-text-color);
+        cursor: pointer;
+        transition: background 150ms ease;
+      }
+      .edit-toggle input::before {
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: white;
+        content: "";
+        transition: transform 150ms ease;
+      }
+      .edit-toggle input:checked { background: var(--primary-color, #03a9f4); }
+      .edit-toggle input:checked::before { transform: translateX(16px); }
+      .edit-toggle input:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); }
       form, .filters { display: grid; gap: 8px; }
       input, button, select { box-sizing: border-box; font: inherit; padding: 8px; }
       .plant { border-top: 1px solid var(--divider-color); padding: 12px 0; }
@@ -136,42 +162,45 @@ class PlantManagerCard extends HTMLElement {
 
     const card = document.createElement("ha-card");
 
-    const formDetails = document.createElement("details");
-    formDetails.open = Boolean(this.editingPlant);
-    const formSummary = document.createElement("summary");
-    formSummary.textContent = this.editingPlant ? "Pflanze bearbeiten" : "Pflanze hinzufügen";
-    formDetails.append(formSummary);
-    const form = document.createElement("form");
-    form.innerHTML = `
-      <input name="name" aria-label="Pflanzenname" placeholder="Pflanzenname" required>
-      <input name="species" aria-label="Art" placeholder="Art (optional)">
-      <input name="location" aria-label="Standort" placeholder="Standort (optional)">
-      <input name="tags" aria-label="Tags" placeholder="Tags, durch Kommas getrennt">
-      <button type="submit">${this.editingPlant ? "Änderungen speichern" : "Pflanze hinzufügen"}</button>
-    `;
-    if (this.editingPlant) {
-      form.elements.namedItem("name").value = this.editingPlant.name;
-      form.elements.namedItem("species").value = this.editingPlant.species || "";
-      form.elements.namedItem("location").value = this.editingPlant.location || "";
-      form.elements.namedItem("tags").value = (this.editingPlant.tags || []).join(", ");
-      const cancel = document.createElement("button");
-      cancel.type = "button";
-      cancel.textContent = "Abbrechen";
-      cancel.addEventListener("click", () => this.cancelEdit());
-      form.append(cancel);
-    }
-    form.addEventListener("submit", (event) => {
-      event.preventDefault();
-      this.savePlant(form);
-    });
-    formDetails.append(form);
     const toolbar = document.createElement("div");
     toolbar.className = "toolbar";
-    toolbar.append(formDetails);
+    if (this.editMode) {
+      const formDetails = document.createElement("details");
+      formDetails.open = Boolean(this.editingPlant);
+      const formSummary = document.createElement("summary");
+      formSummary.textContent = this.editingPlant ? "Pflanze bearbeiten" : "Pflanze hinzufügen";
+      formDetails.append(formSummary);
+      const form = document.createElement("form");
+      form.innerHTML = `
+        <input name="name" aria-label="Pflanzenname" placeholder="Pflanzenname" required>
+        <input name="species" aria-label="Art" placeholder="Art (optional)">
+        <input name="location" aria-label="Standort" placeholder="Standort (optional)">
+        <input name="tags" aria-label="Tags" placeholder="Tags, durch Kommas getrennt">
+        <button type="submit">${this.editingPlant ? "Änderungen speichern" : "Pflanze hinzufügen"}</button>
+      `;
+      if (this.editingPlant) {
+        form.elements.namedItem("name").value = this.editingPlant.name;
+        form.elements.namedItem("species").value = this.editingPlant.species || "";
+        form.elements.namedItem("location").value = this.editingPlant.location || "";
+        form.elements.namedItem("tags").value = (this.editingPlant.tags || []).join(", ");
+        const cancel = document.createElement("button");
+        cancel.type = "button";
+        cancel.textContent = "Abbrechen";
+        cancel.addEventListener("click", () => this.cancelEdit());
+        form.append(cancel);
+      }
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        this.savePlant(form);
+      });
+      formDetails.append(form);
+      toolbar.append(formDetails);
+    }
     const editLabel = document.createElement("label");
     editLabel.className = "edit-toggle";
     const editToggle = document.createElement("input");
     editToggle.type = "checkbox";
+    editToggle.setAttribute("role", "switch");
     editToggle.checked = this.editMode;
     editToggle.setAttribute("aria-label", "Bearbeiten");
     editToggle.addEventListener("change", () => {
@@ -187,10 +216,6 @@ class PlantManagerCard extends HTMLElement {
 
     const filters = document.createElement("div");
     filters.className = "filters";
-    const refresh = document.createElement("button");
-    refresh.type = "button";
-    refresh.textContent = "Aktualisieren";
-    refresh.addEventListener("click", () => this.loadPlants());
     const search = document.createElement("input");
     search.type = "search";
     search.placeholder = "Name, Art oder Standort suchen";
@@ -209,7 +234,7 @@ class PlantManagerCard extends HTMLElement {
       this.tagFilter = tagSelect.value;
       this.render();
     });
-    filters.append(refresh, search, tagSelect);
+    filters.append(search, tagSelect);
     card.append(filters);
 
     if (this.error) {

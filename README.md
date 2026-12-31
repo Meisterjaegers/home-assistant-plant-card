@@ -73,9 +73,9 @@ than Home Assistant's Recorder database.
 The integration and card are installed together by HACS. The Lovelace resource
 is a one-time dashboard setup step. The card calls the integration's
 authenticated Home Assistant API and does not store plant data in browser
-storage. The card has no heading; its plant form starts collapsed. Enable
-**Bearbeiten** in the top-right to show pencil and trash icons for each plant.
-The pencil opens the add form with that plant's values for editing.
+storage. The card has no heading. The **Bearbeiten** switch shows the collapsed
+add-plant form and pencil/trash icons; turn it off to hide those controls. The
+pencil opens the same form prefilled with that plant's values.
 
 ## API
 
