@@ -109,15 +109,63 @@ class PlantManagerCard extends HTMLElement {
     this.shadowRoot.replaceChildren();
     const style = document.createElement("style");
     style.textContent = `
-      :host { display: block; }
-      ha-card { padding: 16px; }
-      .toolbar { display: flex; align-items: center; justify-content: space-between;
+      :host {
+        display: block;
+        color: var(--primary-text-color, #1c1c1e);
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      ha-card {
+        display: block;
+        width: 100%;
+        padding: 18px;
+        overflow: hidden;
+        border-radius: var(--ha-card-border-radius, 24px);
+        background: var(--card-background-color, #fff);
+        color: var(--primary-text-color, #1c1c1e);
+        box-shadow: var(--ha-card-box-shadow, 0 4px 18px rgba(0, 0, 0, 0.08));
+      }
+      .toolbar { display: flex; align-items: center; justify-content: flex-end;
         gap: 12px; margin-bottom: 16px; }
-      .toolbar details { margin: 0; }
-      details { margin-bottom: 16px; }
-      summary { cursor: pointer; font-weight: 500; padding: 8px 0; }
+      .toolbar details { margin: 0 auto 0 0; }
+      summary {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+        font-size: 15px;
+        font-weight: 600;
+        padding: 8px 0;
+        list-style: none;
+      }
+      summary::-webkit-details-marker { display: none; }
+      summary::before {
+        display: inline-grid;
+        width: 28px;
+        height: 28px;
+        place-items: center;
+        border-radius: 50%;
+        background: var(--secondary-background-color, #f2f2f7);
+        color: var(--primary-color, #007aff);
+        content: "+";
+        font-size: 20px;
+        font-weight: 400;
+      }
+      details.editing summary::before { content: "✎"; font-size: 15px; }
+      summary::after {
+        width: 7px;
+        height: 7px;
+        margin-left: 2px;
+        border-right: 1.5px solid var(--secondary-text-color, #8e8e93);
+        border-bottom: 1.5px solid var(--secondary-text-color, #8e8e93);
+        content: "";
+        transform: rotate(45deg) translateY(-2px);
+        transition: transform 150ms ease;
+      }
+      details[open] summary::after { transform: rotate(225deg) translate(-2px, -1px); }
       .edit-toggle { display: inline-flex; align-items: center; gap: 6px;
-        cursor: pointer; white-space: nowrap; }
+        cursor: pointer; white-space: nowrap; font-size: 14px;
+        color: var(--secondary-text-color, #8e8e93); }
       .edit-toggle input {
         appearance: none;
         position: relative;
@@ -127,9 +175,9 @@ class PlantManagerCard extends HTMLElement {
         padding: 0;
         border: 0;
         border-radius: 999px;
-        background: var(--secondary-text-color);
+        background: var(--secondary-text-color, #8e8e93);
         cursor: pointer;
-        transition: background 150ms ease;
+        transition: background 180ms ease;
       }
       .edit-toggle input::before {
         position: absolute;
@@ -138,25 +186,81 @@ class PlantManagerCard extends HTMLElement {
         width: 16px;
         height: 16px;
         border-radius: 50%;
-        background: white;
+        background: #fff;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
         content: "";
-        transition: transform 150ms ease;
+        transition: transform 180ms ease;
       }
-      .edit-toggle input:checked { background: var(--primary-color, #03a9f4); }
+      .edit-toggle input:checked { background: var(--primary-color, #007aff); }
       .edit-toggle input:checked::before { transform: translateX(16px); }
-      .edit-toggle input:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); }
-      form, .filters { display: grid; gap: 8px; }
-      input, button, select { box-sizing: border-box; font: inherit; padding: 8px; }
-      .plant { border-top: 1px solid var(--divider-color); padding: 12px 0; }
-      .actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-      .icon-button { display: inline-grid; place-items: center; min-width: 36px;
-        padding: 8px; border: 0; border-radius: 50%; background: transparent;
-        color: var(--primary-text-color); cursor: pointer; }
+      .edit-toggle input:focus-visible { outline: 2px solid var(--primary-color, #007aff); }
+      form, .filters { display: grid; gap: 10px; }
+      input, button, select {
+        box-sizing: border-box;
+        min-height: 44px;
+        padding: 10px 12px;
+        border: 1px solid transparent;
+        border-radius: 12px;
+        background: var(--secondary-background-color, #f2f2f7);
+        color: var(--primary-text-color, #1c1c1e);
+        font: inherit;
+        font-size: 15px;
+      }
+      input:focus, select:focus {
+        border-color: var(--primary-color, #007aff);
+        outline: 2px solid color-mix(in srgb, var(--primary-color, #007aff) 22%, transparent);
+      }
+      .plant {
+        margin-top: 12px;
+        padding: 14px;
+        border: 1px solid var(--divider-color, rgba(60, 60, 67, 0.12));
+        border-radius: 16px;
+        background: var(--secondary-background-color, #f2f2f7);
+      }
+      .plant strong { font-size: 16px; font-weight: 600; }
+      .actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+      .icon-button {
+        display: inline-grid;
+        width: 40px;
+        min-width: 40px;
+        min-height: 40px;
+        padding: 9px;
+        place-items: center;
+        border: 0;
+        border-radius: 50%;
+        background: var(--card-background-color, #fff);
+        color: var(--primary-color, #007aff);
+        cursor: pointer;
+      }
+      .icon-button.delete-button { color: var(--error-color, #ff3b30); }
       .icon-button svg { width: 20px; height: 20px; fill: currentColor; }
-      .meta, .tags { color: var(--secondary-text-color); }
-      .tag { display: inline-block; margin: 4px 4px 0 0; padding: 2px 8px;
-        border-radius: 12px; background: var(--secondary-background-color); }
-      .error { color: var(--error-color); }
+      .meta, .tags { color: var(--secondary-text-color, #8e8e93); font-size: 14px; }
+      .tag {
+        display: inline-block;
+        margin: 6px 6px 0 0;
+        padding: 5px 10px;
+        border-radius: 999px;
+        background: var(--card-background-color, #fff);
+        color: var(--secondary-text-color, #8e8e93);
+        font-size: 12px;
+      }
+      .plant-form button[type="submit"] {
+        border: 0;
+        background: var(--primary-color, #007aff);
+        color: #fff;
+        font-weight: 600;
+      }
+      .plant-form button[type="button"] {
+        border: 0;
+        background: transparent;
+        color: var(--primary-color, #007aff);
+      }
+      .error {
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: var(--secondary-background-color, #f2f2f7);
+        color: var(--error-color, #ff3b30);
+      }
     `;
     this.shadowRoot.append(style);
 
@@ -167,10 +271,12 @@ class PlantManagerCard extends HTMLElement {
     if (this.editMode) {
       const formDetails = document.createElement("details");
       formDetails.open = Boolean(this.editingPlant);
+      if (this.editingPlant) formDetails.classList.add("editing");
       const formSummary = document.createElement("summary");
       formSummary.textContent = this.editingPlant ? "Pflanze bearbeiten" : "Pflanze hinzufügen";
       formDetails.append(formSummary);
       const form = document.createElement("form");
+      form.className = "plant-form";
       form.innerHTML = `
         <input name="name" aria-label="Pflanzenname" placeholder="Pflanzenname" required>
         <input name="species" aria-label="Art" placeholder="Art (optional)">

@@ -7,17 +7,33 @@
     <style>
       :root {
         color-scheme: light;
-        --primary-text-color: #212121;
-        --secondary-text-color: #727272;
-        --divider-color: rgba(0, 0, 0, 0.12);
-        --secondary-background-color: #eeeeee;
-        --error-color: #db4437;
+        --primary-text-color: #1c1c1e;
+        --secondary-text-color: #8e8e93;
+        --divider-color: rgba(60, 60, 67, 0.12);
+        --secondary-background-color: #f2f2f7;
+        --error-color: #ff3b30;
+        --primary-color: #007aff;
         --card-background-color: #fff;
-        --ha-card-border-radius: 12px;
-        --ha-card-box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
-        font-family: Roboto, "Noto Sans", Arial, sans-serif;
+        --ha-card-border-radius: 24px;
+        --ha-card-box-shadow: 0 4px 18px rgba(0, 0, 0, 0.08);
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
         color: var(--primary-text-color);
-        background: #f5f5f5;
+        background: #f2f2f7;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          color-scheme: dark;
+          --primary-text-color: #f2f2f7;
+          --secondary-text-color: #98989f;
+          --divider-color: rgba(84, 84, 88, 0.65);
+          --secondary-background-color: #2c2c2e;
+          --error-color: #ff453a;
+          --primary-color: #0a84ff;
+          --card-background-color: #1c1c1e;
+          --ha-card-box-shadow: 0 4px 18px rgba(0, 0, 0, 0.3);
+          background: #000;
+        }
       }
 
       body {
