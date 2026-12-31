@@ -64,6 +64,13 @@ storage.
 A plant requires a non-empty `name`. `species`, `location`, `notes`, and `tags`
 are optional. Tags are stored as unique, trimmed strings.
 
+## Preview
+
+Open `preview.html` in a browser to preview the card with sample plants. The
+page loads the same JavaScript file used by the integration and mocks its API,
+so card UI changes appear in the preview without maintaining a separate copy.
+Changes made in the preview only affect its in-memory sample data.
+
 ## Development
 
 The integration is implemented using Home Assistant's custom integration APIs.
