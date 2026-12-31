@@ -6,28 +6,31 @@ class PlantManagerCard extends HTMLElement {
     this.filter = "";
     this.tagFilter = "";
     this.loading = false;
+    this.loaded = false;
   }
 
   setConfig(config) {
-    this.title = config.title || "Plants";
+    this.title = config.title || "Pflanzen";
     this.render();
   }
 
   set hass(hass) {
     this._hass = hass;
-    if (!this.loading) {
+    if (!this.loaded) {
+      this.loaded = true;
       this.loadPlants();
     }
   }
 
   async loadPlants() {
+    if (this.loading) return;
     this.loading = true;
     try {
       const result = await this._hass.callApi("GET", "plant_manager/plants");
       this.plants = result.plants || [];
       this.error = "";
     } catch (error) {
-      this.error = "Could not load plants. Check the integration and try again.";
+      this.error = "Pflanzen konnten nicht geladen werden. Prüfe die Integration.";
     } finally {
       this.loading = false;
       this.render();
@@ -52,7 +55,7 @@ class PlantManagerCard extends HTMLElement {
       form.reset();
       await this.loadPlants();
     } catch (error) {
-      this.error = "Could not save this plant. Check the fields and try again.";
+      this.error = "Pflanze konnte nicht gespeichert werden. Prüfe die Eingaben.";
       this.render();
     }
   }
@@ -62,7 +65,7 @@ class PlantManagerCard extends HTMLElement {
       await this._hass.callApi("DELETE", "plant_manager/plants", { id });
       await this.loadPlants();
     } catch (error) {
-      this.error = "Could not delete this plant.";
+      this.error = "Pflanze konnte nicht gelöscht werden.";
       this.render();
     }
   }
@@ -74,6 +77,7 @@ class PlantManagerCard extends HTMLElement {
     const selectionStart = activeControl === "Search plants" ? activeElement.selectionStart : null;
     const selectionEnd = activeControl === "Search plants" ? activeElement.selectionEnd : null;
     const tags = [...new Set(this.plants.flatMap((plant) => plant.tags || []))].sort();
+    if (!tags.includes(this.tagFilter)) this.tagFilter = "";
     const filtered = this.plants.filter((plant) => {
       const query = this.filter.toLocaleLowerCase();
       const matchesText = [plant.name, plant.species, plant.location]
@@ -104,11 +108,11 @@ class PlantManagerCard extends HTMLElement {
 
     const form = document.createElement("form");
     form.innerHTML = `
-      <input name="name" aria-label="Plant name" placeholder="Plant name" required>
-      <input name="species" aria-label="Species" placeholder="Species (optional)">
-      <input name="location" aria-label="Location" placeholder="Location (optional)">
-      <input name="tags" aria-label="Tags" placeholder="Tags, separated by commas">
-      <button type="submit">Add plant</button>
+      <input name="name" aria-label="Pflanzenname" placeholder="Pflanzenname" required>
+      <input name="species" aria-label="Art" placeholder="Art (optional)">
+      <input name="location" aria-label="Standort" placeholder="Standort (optional)">
+      <input name="tags" aria-label="Tags" placeholder="Tags, durch Kommas getrennt">
+      <button type="submit">Pflanze hinzufügen</button>
     `;
     form.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -118,25 +122,29 @@ class PlantManagerCard extends HTMLElement {
 
     const filters = document.createElement("div");
     filters.className = "filters";
+    const refresh = document.createElement("button");
+    refresh.type = "button";
+    refresh.textContent = "Aktualisieren";
+    refresh.addEventListener("click", () => this.loadPlants());
     const search = document.createElement("input");
     search.type = "search";
-    search.placeholder = "Search name, species, or location";
-    search.setAttribute("aria-label", "Search plants");
+    search.placeholder = "Name, Art oder Standort suchen";
+    search.setAttribute("aria-label", "Pflanzen suchen");
     search.value = this.filter;
     search.addEventListener("input", () => {
       this.filter = search.value;
       this.render();
     });
     const tagSelect = document.createElement("select");
-    tagSelect.setAttribute("aria-label", "Filter by tag");
-    tagSelect.add(new Option("All tags", ""));
+    tagSelect.setAttribute("aria-label", "Nach Tag filtern");
+    tagSelect.add(new Option("Alle Tags", ""));
     tags.forEach((tag) => tagSelect.add(new Option(tag, tag)));
     tagSelect.value = this.tagFilter;
     tagSelect.addEventListener("change", () => {
       this.tagFilter = tagSelect.value;
       this.render();
     });
-    filters.append(search, tagSelect);
+    filters.append(refresh, search, tagSelect);
     card.append(filters);
 
     if (this.error) {
@@ -152,7 +160,7 @@ class PlantManagerCard extends HTMLElement {
     }
     if (filtered.length === 0 && !this.loading) {
       const empty = document.createElement("p");
-      empty.textContent = "No plants match the current filters.";
+      empty.textContent = "Keine Pflanzen für diesen Filter gefunden.";
       card.append(empty);
     }
     filtered.forEach((plant) => {
@@ -179,19 +187,19 @@ class PlantManagerCard extends HTMLElement {
       item.append(tagList);
       const remove = document.createElement("button");
       remove.type = "button";
-      remove.textContent = "Delete";
-      remove.setAttribute("aria-label", `Delete ${plant.name}`);
+      remove.textContent = "Löschen";
+      remove.setAttribute("aria-label", `${plant.name} löschen`);
       remove.addEventListener("click", () => this.deletePlant(plant.id));
       item.append(remove);
       card.append(item);
     });
     this.shadowRoot.append(card);
-    if (activeControl === "Search plants") {
-      const nextSearch = this.shadowRoot.querySelector('[aria-label="Search plants"]');
+    if (activeControl === "Pflanzen suchen") {
+      const nextSearch = this.shadowRoot.querySelector('[aria-label="Pflanzen suchen"]');
       nextSearch.focus();
       nextSearch.setSelectionRange(selectionStart, selectionEnd);
-    } else if (activeControl === "Filter by tag") {
-      this.shadowRoot.querySelector('[aria-label="Filter by tag"]').focus();
+    } else if (activeControl === "Nach Tag filtern") {
+      this.shadowRoot.querySelector('[aria-label="Nach Tag filtern"]').focus();
     }
   }
 
