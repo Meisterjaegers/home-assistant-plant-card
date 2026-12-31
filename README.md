@@ -36,21 +36,23 @@ than Home Assistant's Recorder database.
 
 ## Install
 
-1. Copy `custom_components/plant_manager` into
-   `<Home Assistant config>/custom_components/plant_manager`.
-2. Copy `www/plant-manager-card.js` into `<Home Assistant config>/www/`.
-3. Restart Home Assistant.
-4. Add **Plant Manager** from **Settings → Devices & services → Add integration**.
-5. Add `/local/plant-manager-card.js` as a JavaScript module Lovelace resource,
-   then add a manual card:
+1. In HACS, open **⋮ → Custom repositories**.
+2. Add `https://github.com/Meisterjaegers/home-assistant-plant-card` with the
+   category **Integration**, then download **Plant Manager**.
+3. Restart Home Assistant and add **Plant Manager** from
+   **Settings → Devices & services → Add integration**.
+4. Add `/plant_manager/plant-manager-card.js` as a JavaScript module Lovelace
+   resource, then add a manual card:
 
    ```yaml
    type: custom:plant-manager-card
    title: My plants
    ```
 
-The card calls the integration's authenticated Home Assistant API. It does
-not store plant data in browser storage.
+The integration and card are installed together by HACS. The Lovelace resource
+is a one-time dashboard setup step. The card calls the integration's
+authenticated Home Assistant API and does not store plant data in browser
+storage.
 
 ## API
 

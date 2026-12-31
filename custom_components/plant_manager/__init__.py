@@ -1,3 +1,6 @@
+from pathlib import Path
+
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
@@ -6,6 +9,15 @@ from .const import DOMAIN, STORAGE_VERSION
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+    await hass.http.async_register_static_paths(
+        [
+            StaticPathConfig(
+                "/plant_manager/plant-manager-card.js",
+                str(Path(__file__).parent / "www" / "plant-manager-card.js"),
+                cache_headers=True,
+            )
+        ]
+    )
     store = Store(hass, STORAGE_VERSION, DOMAIN)
     data = await store.async_load()
     hass.data[DOMAIN] = {

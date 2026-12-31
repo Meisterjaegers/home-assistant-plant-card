@@ -74,8 +74,8 @@ class PlantManagerCard extends HTMLElement {
     if (!this.shadowRoot || !this.title) return;
     const activeElement = this.shadowRoot.activeElement;
     const activeControl = activeElement && activeElement.getAttribute("aria-label");
-    const selectionStart = activeControl === "Search plants" ? activeElement.selectionStart : null;
-    const selectionEnd = activeControl === "Search plants" ? activeElement.selectionEnd : null;
+    const selectionStart = activeControl === "Pflanzen suchen" ? activeElement.selectionStart : null;
+    const selectionEnd = activeControl === "Pflanzen suchen" ? activeElement.selectionEnd : null;
     const tags = [...new Set(this.plants.flatMap((plant) => plant.tags || []))].sort();
     if (!tags.includes(this.tagFilter)) this.tagFilter = "";
     const filtered = this.plants.filter((plant) => {
@@ -155,7 +155,7 @@ class PlantManagerCard extends HTMLElement {
     }
     if (this.loading && this.plants.length === 0) {
       const loading = document.createElement("p");
-      loading.textContent = "Loading plants…";
+      loading.textContent = "Pflanzen werden geladen…";
       card.append(loading);
     }
     if (filtered.length === 0 && !this.loading) {
