@@ -9,6 +9,7 @@ class PlantManagerCard extends HTMLElement {
     this.loaded = false;
     this.editingPlant = null;
     this.editMode = false;
+    this.addFormOpen = false;
   }
 
   setConfig() {
@@ -57,8 +58,10 @@ class PlantManagerCard extends HTMLElement {
           id: this.editingPlant.id,
         });
         this.editingPlant = null;
+        this.addFormOpen = false;
       } else {
         await this._hass.callApi("POST", "plant_manager/plants", plant);
+        this.addFormOpen = false;
       }
       await this.loadPlants();
     } catch (error) {
@@ -69,12 +72,14 @@ class PlantManagerCard extends HTMLElement {
 
   editPlant(plant) {
     this.editingPlant = { ...plant, tags: [...(plant.tags || [])] };
+    this.addFormOpen = true;
     this.render();
     this.shadowRoot.querySelector('[name="name"]').focus();
   }
 
   cancelEdit() {
     this.editingPlant = null;
+    this.addFormOpen = false;
     this.render();
   }
 
@@ -83,6 +88,7 @@ class PlantManagerCard extends HTMLElement {
       await this._hass.callApi("DELETE", "plant_manager/plants", { id });
       if (this.editingPlant && this.editingPlant.id === id) {
         this.editingPlant = null;
+        this.addFormOpen = false;
       }
       await this.loadPlants();
     } catch (error) {
@@ -125,44 +131,38 @@ class PlantManagerCard extends HTMLElement {
         color: var(--primary-text-color, #1c1c1e);
         box-shadow: var(--ha-card-box-shadow, 0 4px 18px rgba(0, 0, 0, 0.08));
       }
-      .toolbar { display: flex; align-items: center; justify-content: flex-end;
-        gap: 12px; margin-bottom: 16px; }
-      .toolbar details { margin: 0 auto 0 0; }
-      summary {
+      .toolbar {
         display: flex;
         align-items: center;
+        justify-content: flex-end;
+        gap: 12px;
+        margin-bottom: 16px;
+      }
+      .add-toggle {
+        display: inline-flex;
+        align-items: center;
         gap: 8px;
-        cursor: pointer;
+        margin-right: auto;
+        padding: 8px 0;
+        border: 0;
+        background: transparent;
+        color: var(--primary-color, #007aff);
         font-size: 15px;
         font-weight: 600;
-        padding: 8px 0;
-        list-style: none;
+        cursor: pointer;
       }
-      summary::-webkit-details-marker { display: none; }
-      summary::before {
+      .add-toggle::before {
         display: inline-grid;
         width: 28px;
         height: 28px;
         place-items: center;
         border-radius: 50%;
         background: var(--secondary-background-color, #f2f2f7);
-        color: var(--primary-color, #007aff);
         content: "+";
         font-size: 20px;
         font-weight: 400;
       }
-      details.editing summary::before { content: "✎"; font-size: 15px; }
-      summary::after {
-        width: 7px;
-        height: 7px;
-        margin-left: 2px;
-        border-right: 1.5px solid var(--secondary-text-color, #8e8e93);
-        border-bottom: 1.5px solid var(--secondary-text-color, #8e8e93);
-        content: "";
-        transform: rotate(45deg) translateY(-2px);
-        transition: transform 150ms ease;
-      }
-      details[open] summary::after { transform: rotate(225deg) translate(-2px, -1px); }
+      .add-toggle[aria-expanded="true"]::before { content: "−"; }
       .edit-toggle { display: inline-flex; align-items: center; gap: 6px;
         cursor: pointer; white-space: nowrap; font-size: 14px;
         color: var(--secondary-text-color, #8e8e93); }
@@ -171,6 +171,7 @@ class PlantManagerCard extends HTMLElement {
         position: relative;
         width: 38px;
         height: 22px;
+        min-height: 22px;
         margin: 0;
         padding: 0;
         border: 0;
@@ -269,12 +270,43 @@ class PlantManagerCard extends HTMLElement {
     const toolbar = document.createElement("div");
     toolbar.className = "toolbar";
     if (this.editMode) {
-      const formDetails = document.createElement("details");
-      formDetails.open = Boolean(this.editingPlant);
-      if (this.editingPlant) formDetails.classList.add("editing");
-      const formSummary = document.createElement("summary");
-      formSummary.textContent = this.editingPlant ? "Pflanze bearbeiten" : "Pflanze hinzufügen";
-      formDetails.append(formSummary);
+      const addToggle = document.createElement("button");
+      addToggle.type = "button";
+      addToggle.className = "add-toggle";
+      addToggle.textContent = this.editingPlant ? "Bearbeitung abbrechen" : "Pflanze hinzufügen";
+      addToggle.setAttribute("aria-expanded", String(this.addFormOpen));
+      addToggle.addEventListener("click", () => {
+        if (this.editingPlant) {
+          this.cancelEdit();
+          return;
+        }
+        this.addFormOpen = !this.addFormOpen;
+        this.render();
+      });
+      toolbar.append(addToggle);
+    }
+    const editLabel = document.createElement("label");
+    editLabel.className = "edit-toggle";
+    const editToggle = document.createElement("input");
+    editToggle.type = "checkbox";
+    editToggle.setAttribute("role", "switch");
+    editToggle.checked = this.editMode;
+    editToggle.setAttribute("aria-label", "Bearbeiten");
+    editToggle.addEventListener("change", () => {
+      this.editMode = editToggle.checked;
+      if (!this.editMode) {
+        this.editingPlant = null;
+        this.addFormOpen = false;
+      }
+      this.render();
+    });
+    const editText = document.createElement("span");
+    editText.textContent = "Bearbeiten";
+    editLabel.append(editToggle, editText);
+    toolbar.append(editLabel);
+    card.append(toolbar);
+
+    if (this.editMode && this.addFormOpen) {
       const form = document.createElement("form");
       form.className = "plant-form";
       form.innerHTML = `
@@ -299,26 +331,8 @@ class PlantManagerCard extends HTMLElement {
         event.preventDefault();
         this.savePlant(form);
       });
-      formDetails.append(form);
-      toolbar.append(formDetails);
+      card.append(form);
     }
-    const editLabel = document.createElement("label");
-    editLabel.className = "edit-toggle";
-    const editToggle = document.createElement("input");
-    editToggle.type = "checkbox";
-    editToggle.setAttribute("role", "switch");
-    editToggle.checked = this.editMode;
-    editToggle.setAttribute("aria-label", "Bearbeiten");
-    editToggle.addEventListener("change", () => {
-      this.editMode = editToggle.checked;
-      if (!this.editMode) this.editingPlant = null;
-      this.render();
-    });
-    const editText = document.createElement("span");
-    editText.textContent = "Bearbeiten";
-    editLabel.append(editToggle, editText);
-    toolbar.append(editLabel);
-    card.append(toolbar);
 
     const filters = document.createElement("div");
     filters.className = "filters";
