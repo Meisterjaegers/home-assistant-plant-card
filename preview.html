@@ -88,6 +88,16 @@
               samplePlants.push({ ...body, id: `preview-${Date.now()}` });
               return samplePlants[samplePlants.length - 1];
             }
+            if (method === "PUT") {
+              const index = samplePlants.findIndex((plant) => plant.id === body.id);
+              if (index === -1) throw new Error("Pflanze nicht gefunden");
+              samplePlants[index] = {
+                ...samplePlants[index],
+                ...body,
+                tags: [...body.tags],
+              };
+              return samplePlants[index];
+            }
             if (method === "DELETE") {
               const index = samplePlants.findIndex((plant) => plant.id === body.id);
               if (index === -1) throw new Error("Pflanze nicht gefunden");
@@ -99,7 +109,7 @@
         };
 
         const card = document.querySelector("plant-manager-card");
-        card.setConfig({ title: "Meine Pflanzen" });
+        card.setConfig({});
         card.hass = hass;
       });
     </script>

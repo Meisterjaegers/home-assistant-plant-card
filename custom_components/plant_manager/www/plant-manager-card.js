@@ -7,10 +7,10 @@ class PlantManagerCard extends HTMLElement {
     this.tagFilter = "";
     this.loading = false;
     this.loaded = false;
+    this.editingPlant = null;
   }
 
-  setConfig(config) {
-    this.title = config.title || "Pflanzen";
+  setConfig() {
     this.render();
   }
 
@@ -48,11 +48,17 @@ class PlantManagerCard extends HTMLElement {
       species: data.get("species"),
       location: data.get("location"),
       tags,
-      notes: "",
     };
     try {
-      await this._hass.callApi("POST", "plant_manager/plants", plant);
-      form.reset();
+      if (this.editingPlant) {
+        await this._hass.callApi("PUT", "plant_manager/plants", {
+          ...plant,
+          id: this.editingPlant.id,
+        });
+        this.editingPlant = null;
+      } else {
+        await this._hass.callApi("POST", "plant_manager/plants", plant);
+      }
       await this.loadPlants();
     } catch (error) {
       this.error = "Pflanze konnte nicht gespeichert werden. Prüfe die Eingaben.";
@@ -60,9 +66,23 @@ class PlantManagerCard extends HTMLElement {
     }
   }
 
+  editPlant(plant) {
+    this.editingPlant = { ...plant, tags: [...(plant.tags || [])] };
+    this.render();
+    this.shadowRoot.querySelector('[name="name"]').focus();
+  }
+
+  cancelEdit() {
+    this.editingPlant = null;
+    this.render();
+  }
+
   async deletePlant(id) {
     try {
       await this._hass.callApi("DELETE", "plant_manager/plants", { id });
+      if (this.editingPlant && this.editingPlant.id === id) {
+        this.editingPlant = null;
+      }
       await this.loadPlants();
     } catch (error) {
       this.error = "Pflanze konnte nicht gelöscht werden.";
@@ -71,7 +91,7 @@ class PlantManagerCard extends HTMLElement {
   }
 
   render() {
-    if (!this.shadowRoot || !this.title) return;
+    if (!this.shadowRoot) return;
     const activeElement = this.shadowRoot.activeElement;
     const activeControl = activeElement && activeElement.getAttribute("aria-label");
     const selectionStart = activeControl === "Pflanzen suchen" ? activeElement.selectionStart : null;
@@ -90,10 +110,15 @@ class PlantManagerCard extends HTMLElement {
     style.textContent = `
       :host { display: block; }
       ha-card { padding: 16px; }
-      h2 { margin: 0 0 16px; }
-      form, .filters { display: grid; gap: 8px; margin-bottom: 16px; }
+      details { margin-bottom: 16px; }
+      summary { cursor: pointer; font-weight: 500; padding: 8px 0; }
+      form, .filters { display: grid; gap: 8px; }
       input, button, select { box-sizing: border-box; font: inherit; padding: 8px; }
       .plant { border-top: 1px solid var(--divider-color); padding: 12px 0; }
+      .actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+      .icon-button { display: inline-grid; place-items: center; min-width: 36px;
+        color: var(--primary-text-color); cursor: pointer; }
+      .icon-button svg { width: 20px; height: 20px; fill: currentColor; }
       .meta, .tags { color: var(--secondary-text-color); }
       .tag { display: inline-block; margin: 4px 4px 0 0; padding: 2px 8px;
         border-radius: 12px; background: var(--secondary-background-color); }
@@ -102,23 +127,37 @@ class PlantManagerCard extends HTMLElement {
     this.shadowRoot.append(style);
 
     const card = document.createElement("ha-card");
-    const heading = document.createElement("h2");
-    heading.textContent = this.title;
-    card.append(heading);
 
+    const formDetails = document.createElement("details");
+    formDetails.open = Boolean(this.editingPlant);
+    const formSummary = document.createElement("summary");
+    formSummary.textContent = this.editingPlant ? "Pflanze bearbeiten" : "Pflanze hinzufügen";
+    formDetails.append(formSummary);
     const form = document.createElement("form");
     form.innerHTML = `
       <input name="name" aria-label="Pflanzenname" placeholder="Pflanzenname" required>
       <input name="species" aria-label="Art" placeholder="Art (optional)">
       <input name="location" aria-label="Standort" placeholder="Standort (optional)">
       <input name="tags" aria-label="Tags" placeholder="Tags, durch Kommas getrennt">
-      <button type="submit">Pflanze hinzufügen</button>
+      <button type="submit">${this.editingPlant ? "Änderungen speichern" : "Pflanze hinzufügen"}</button>
     `;
+    if (this.editingPlant) {
+      form.elements.namedItem("name").value = this.editingPlant.name;
+      form.elements.namedItem("species").value = this.editingPlant.species || "";
+      form.elements.namedItem("location").value = this.editingPlant.location || "";
+      form.elements.namedItem("tags").value = (this.editingPlant.tags || []).join(", ");
+      const cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.textContent = "Abbrechen";
+      cancel.addEventListener("click", () => this.cancelEdit());
+      form.append(cancel);
+    }
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       this.savePlant(form);
     });
-    card.append(form);
+    formDetails.append(form);
+    card.append(formDetails);
 
     const filters = document.createElement("div");
     filters.className = "filters";
@@ -185,12 +224,32 @@ class PlantManagerCard extends HTMLElement {
         tagList.append(label);
       });
       item.append(tagList);
+      const actions = document.createElement("div");
+      actions.className = "actions";
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "icon-button";
+      edit.setAttribute("aria-label", `${plant.name} bearbeiten`);
+      edit.title = "Bearbeiten";
+      const pencil = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      pencil.setAttribute("viewBox", "0 0 24 24");
+      pencil.setAttribute("aria-hidden", "true");
+      const pencilPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      pencilPath.setAttribute(
+        "d",
+        "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm17.71-10.04a1 1 0 0 0 0-1.42l-2.5-2.5a1 1 0 0 0-1.42 0l-1.83 1.83 3.75 3.75 2-1.66z",
+      );
+      pencil.append(pencilPath);
+      edit.append(pencil);
+      edit.addEventListener("click", () => this.editPlant(plant));
+      actions.append(edit);
       const remove = document.createElement("button");
       remove.type = "button";
       remove.textContent = "Löschen";
       remove.setAttribute("aria-label", `${plant.name} löschen`);
       remove.addEventListener("click", () => this.deletePlant(plant.id));
-      item.append(remove);
+      actions.append(remove);
+      item.append(actions);
       card.append(item);
     });
     this.shadowRoot.append(card);

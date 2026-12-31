@@ -55,7 +55,6 @@ than Home Assistant's Recorder database.
 
    ```yaml
    type: custom:plant-manager-card
-   title: My plants
    ```
 
    For a dashboard configured in YAML mode, add this under the top-level
@@ -74,7 +73,8 @@ than Home Assistant's Recorder database.
 The integration and card are installed together by HACS. The Lovelace resource
 is a one-time dashboard setup step. The card calls the integration's
 authenticated Home Assistant API and does not store plant data in browser
-storage.
+storage. The card has no heading; its plant form starts collapsed. Use the
+pencil button on a plant to edit it with the same form used to add plants.
 
 ## API
 
