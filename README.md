@@ -41,13 +41,35 @@ than Home Assistant's Recorder database.
    category **Integration**, then download **Plant Manager**.
 3. Restart Home Assistant and add **Plant Manager** from
    **Settings → Devices & services → Add integration**.
-4. Add `/plant_manager/plant-manager-card.js` as a JavaScript module Lovelace
-   resource, then add a manual card:
+4. Register the card JavaScript as a dashboard resource:
+   - Open **Settings → Dashboards** and select **Resources** (in some Home
+     Assistant versions, open the top-right **⋮** menu and choose **Resources**).
+   - Choose **Add resource**.
+   - Enter `/plant_manager/plant-manager-card.js` as the URL and select
+     **JavaScript module** as the resource type. Save.
+   - If **Resources** is not shown, enable **Advanced Mode** in your user
+     profile and check again.
+5. Add the card to a dashboard:
+   - Open the dashboard, choose **⋮ → Edit dashboard → Add card → Manual**.
+   - Paste this YAML, then save:
 
    ```yaml
    type: custom:plant-manager-card
    title: My plants
    ```
+
+   For a dashboard configured in YAML mode, add this under the top-level
+   `lovelace:` key in `configuration.yaml` instead of using the Resources UI:
+
+   ```yaml
+   lovelace:
+     mode: yaml
+     resources:
+       - url: /plant_manager/plant-manager-card.js
+         type: module
+   ```
+
+   Then add the card YAML to the dashboard's YAML configuration.
 
 The integration and card are installed together by HACS. The Lovelace resource
 is a one-time dashboard setup step. The card calls the integration's
