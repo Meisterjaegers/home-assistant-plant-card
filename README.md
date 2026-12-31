@@ -47,16 +47,21 @@ than Home Assistant's Recorder database.
    - Open **Settings → Dashboards** and select **Resources** (in some Home
      Assistant versions, open the top-right **⋮** menu and choose **Resources**).
    - Choose **Add resource**.
-   - Enter `/plant_manager/plant-manager-card.js` as the URL and select
+   - Enter `/plant_manager/plant-manager-card.js?v=0.7.1` as the URL and select
      **JavaScript module** as the resource type. Save.
    - If **Resources** is not shown, enable **Advanced Mode** in your user
      profile and check again.
-5. Add the card to a dashboard:
-   - Open the dashboard, choose **⋮ → Edit dashboard → Add card → Manual**.
-   - Paste this YAML, then save:
+5. Add a card to a dashboard:
+   - Open the dashboard and choose **⋮ → Edit dashboard → Add card**.
+   - Search for **Plant Manager** or **Coral Manager**, select the card, and save.
+   - Alternatively, choose **Manual** and use one of these configurations:
 
    ```yaml
    type: custom:plant-manager-card
+   ```
+
+   ```yaml
+   type: custom:coral-manager-card
    ```
 
    For a dashboard configured in YAML mode, add this under the top-level
@@ -66,7 +71,7 @@ than Home Assistant's Recorder database.
    lovelace:
      mode: yaml
      resources:
-       - url: /plant_manager/plant-manager-card.js
+       - url: /plant_manager/plant-manager-card.js?v=0.7.1
          type: module
    ```
 
@@ -111,6 +116,10 @@ Open `preview.html` in a browser to preview both cards with sample data. The
 page loads the same JavaScript file used by the integration and mocks its API,
 so card UI changes appear in the preview without maintaining a separate copy.
 Changes made in the preview only affect its in-memory sample data.
+
+After updating the integration, restart Home Assistant. If an existing
+dashboard still shows an older design, update its resource URL to include the
+current `?v=` version and hard-refresh the browser.
 
 ## Development
 

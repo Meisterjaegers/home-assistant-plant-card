@@ -14,7 +14,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             StaticPathConfig(
                 "/plant_manager/plant-manager-card.js",
                 str(Path(__file__).parent / "www" / "plant-manager-card.js"),
-                cache_headers=True,
+                cache_headers=False,
             )
         ]
     )

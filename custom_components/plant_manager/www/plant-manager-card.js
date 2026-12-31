@@ -1,4 +1,8 @@
 class CollectionManagerCard extends HTMLElement {
+  static getStubConfig() {
+    return {};
+  }
+
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
@@ -484,3 +488,17 @@ CoralManagerCard.nameLabel = "Korallenname";
 
 customElements.define("plant-manager-card", PlantManagerCard);
 customElements.define("coral-manager-card", CoralManagerCard);
+
+window.customCards = window.customCards || [];
+window.customCards.push(
+  {
+    type: "plant-manager-card",
+    name: "Plant Manager",
+    description: "Manage plants with tags, search, and filters.",
+  },
+  {
+    type: "coral-manager-card",
+    name: "Coral Manager",
+    description: "Manage corals with tags, search, and filters.",
+  },
+);
