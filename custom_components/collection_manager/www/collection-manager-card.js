@@ -415,6 +415,10 @@ class CollectionManagerCard extends HTMLElement {
         border-radius: 16px;
         background: var(--secondary-background-color, #f2f2f7);
       }
+      .entry, .entry * {
+        -webkit-user-select: text;
+        user-select: text;
+      }
       .entry[hidden], .empty[hidden] { display: none; }
       .entry strong { font-size: 16px; font-weight: 600; }
       .actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
