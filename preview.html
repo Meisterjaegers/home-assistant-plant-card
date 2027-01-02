@@ -137,6 +137,20 @@
         const hass = {
           async callApi(method, path, body) {
             const collection = path.split("/").pop();
+            if (collection === "database") {
+              if (method === "GET") {
+                return {
+                  version: 1,
+                  plants: samplePlants.map((entry) => ({ ...entry, tags: [...entry.tags] })),
+                  corals: sampleCorals.map((entry) => ({ ...entry, tags: [...entry.tags] })),
+                };
+              }
+              if (method === "POST") {
+                sampleCollections.plants.splice(0, samplePlants.length, ...body.plants);
+                sampleCollections.corals.splice(0, sampleCorals.length, ...body.corals);
+                return { success: true };
+              }
+            }
             const entries = sampleCollections[collection];
             if (!entries) {
               throw new Error(`Unbekannter Vorschau-Endpunkt: ${path}`);

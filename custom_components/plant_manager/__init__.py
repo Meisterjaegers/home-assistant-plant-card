@@ -4,7 +4,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
-from .api import CollectionManagerView
+from .api import CollectionManagerView, DatabaseView
 from .const import DOMAIN, STORAGE_VERSION
 
 
@@ -25,6 +25,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         "plants": data.get("plants", []) if data else [],
         "corals": data.get("corals", []) if data else [],
     }
+    hass.http.register_view(DatabaseView(hass))
     hass.http.register_view(CollectionManagerView(hass, "plants"))
     hass.http.register_view(CollectionManagerView(hass, "corals"))
     return True

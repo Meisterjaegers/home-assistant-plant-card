@@ -47,7 +47,7 @@ than Home Assistant's Recorder database.
    - Open **Settings → Dashboards** and select **Resources** (in some Home
      Assistant versions, open the top-right **⋮** menu and choose **Resources**).
    - Choose **Add resource**.
-   - Enter `/plant_manager/plant-manager-card.js?v=0.7.1` as the URL and select
+   - Enter `/plant_manager/plant-manager-card.js?v=0.8.0` as the URL and select
      **JavaScript module** as the resource type. Save.
    - If **Resources** is not shown, enable **Advanced Mode** in your user
      profile and check again.
@@ -71,7 +71,7 @@ than Home Assistant's Recorder database.
    lovelace:
      mode: yaml
      resources:
-       - url: /plant_manager/plant-manager-card.js?v=0.7.1
+       - url: /plant_manager/plant-manager-card.js?v=0.8.0
          type: module
    ```
 
@@ -120,6 +120,11 @@ Changes made in the preview only affect its in-memory sample data.
 After updating the integration, restart Home Assistant. If an existing
 dashboard still shows an older design, update its resource URL to include the
 current `?v=` version and hard-refresh the browser.
+
+When **Bearbeiten** is enabled, use **Exportieren** to download a JSON backup
+of both collections. **Importieren** restores both collections from a version 1
+backup and replaces the current data after confirmation. The import is
+rejected without changing stored data if the file format or entries are invalid.
 
 ## Development
 

@@ -46,6 +46,69 @@ async def _save_collection(hass, collection, entries):
     data[collection] = entries
 
 
+def _normalize_import_collection(entries, collection):
+    if not isinstance(entries, list):
+        raise ValueError(f"{collection} must be a list")
+
+    normalized = []
+    seen_ids = set()
+    for payload in entries:
+        if not isinstance(payload, dict) or not isinstance(payload.get("id"), str):
+            raise ValueError(f"Every {collection} entry must have an id")
+        entry_id = payload["id"].strip()
+        if not entry_id or entry_id in seen_ids:
+            raise ValueError(f"{collection} contains an empty or duplicate id")
+        entry = _normalize_entry(payload)
+        entry["id"] = entry_id
+        normalized.append(entry)
+        seen_ids.add(entry_id)
+    return normalized
+
+
+class DatabaseView(HomeAssistantView):
+    requires_auth = True
+    url = "/api/plant_manager/database"
+    name = "api:plant_manager:database"
+
+    def __init__(self, hass: HomeAssistant):
+        self.hass = hass
+
+    def _database(self):
+        data = self.hass.data[DOMAIN]
+        return {
+            "version": 1,
+            "plants": deepcopy(data["plants"]),
+            "corals": deepcopy(data["corals"]),
+        }
+
+    async def get(self, request):
+        return self.json(self._database())
+
+    async def post(self, request):
+        try:
+            payload = await request.json()
+        except ValueError:
+            return self.json_message("Invalid JSON body", status_code=400)
+
+        if (
+            not isinstance(payload, dict)
+            or type(payload.get("version")) is not int
+            or payload["version"] != 1
+        ):
+            return self.json_message("Unsupported backup format", status_code=400)
+        try:
+            plants = _normalize_import_collection(payload.get("plants"), "plants")
+            corals = _normalize_import_collection(payload.get("corals"), "corals")
+        except ValueError as err:
+            return self.json_message(str(err), status_code=400)
+
+        data = self.hass.data[DOMAIN]
+        stored = {"plants": plants, "corals": corals}
+        await data["store"].async_save(stored)
+        data.update(stored)
+        return self.json({"success": True})
+
+
 class CollectionManagerView(HomeAssistantView):
     requires_auth = True
 

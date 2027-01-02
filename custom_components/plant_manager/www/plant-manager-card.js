@@ -14,6 +14,15 @@ class CollectionManagerCard extends HTMLElement {
     this.editingItem = null;
     this.editMode = false;
     this.addFormOpen = false;
+    this.handleDatabaseUpdated = () => this.loadItems();
+  }
+
+  connectedCallback() {
+    window.addEventListener("plant-manager-database-updated", this.handleDatabaseUpdated);
+  }
+
+  disconnectedCallback() {
+    window.removeEventListener("plant-manager-database-updated", this.handleDatabaseUpdated);
   }
 
   setConfig() {
@@ -117,6 +126,54 @@ class CollectionManagerCard extends HTMLElement {
     }
   }
 
+  async exportDatabase() {
+    try {
+      const database = await this._hass.callApi("GET", "plant_manager/database");
+      const blob = new Blob([JSON.stringify(database, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `plant-manager-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+      this.error = "";
+    } catch (error) {
+      this.error = "Die Datenbank konnte nicht exportiert werden.";
+      this.render();
+    }
+  }
+
+  async importDatabase(file) {
+    try {
+      const backup = JSON.parse(await file.text());
+      if (
+        !backup ||
+        backup.version !== 1 ||
+        !Array.isArray(backup.plants) ||
+        !Array.isArray(backup.corals)
+      ) {
+        throw new Error("Unsupported backup format");
+      }
+
+      const confirmed = window.confirm(
+        `Der Import ersetzt alle vorhandenen Pflanzen und Korallen durch die Sicherung (${backup.plants.length} Pflanzen, ${backup.corals.length} Korallen). Fortfahren?`,
+      );
+      if (!confirmed) return;
+
+      await this._hass.callApi("POST", "plant_manager/database", backup);
+      this.editingItem = null;
+      this.addFormOpen = false;
+      this.error = "";
+      window.dispatchEvent(new Event("plant-manager-database-updated"));
+      await this.loadItems();
+    } catch (error) {
+      this.error = "Import fehlgeschlagen. Prüfe die Sicherungsdatei und versuche es erneut.";
+      this.render();
+    }
+  }
+
   render() {
     if (!this.shadowRoot) return;
     const activeElement = this.shadowRoot.activeElement;
@@ -154,11 +211,25 @@ class CollectionManagerCard extends HTMLElement {
       }
       .toolbar {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: flex-end;
         gap: 12px;
         margin-bottom: 16px;
       }
+      .database-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+      .database-button {
+        min-height: 36px;
+        padding: 8px 12px;
+        border: 0;
+        border-radius: 999px;
+        background: var(--secondary-background-color, #f2f2f7);
+        color: var(--primary-color, #007aff);
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .file-input { display: none; }
       .add-toggle {
         display: inline-flex;
         align-items: center;
@@ -307,6 +378,34 @@ class CollectionManagerCard extends HTMLElement {
         this.render();
       });
       toolbar.append(addToggle);
+
+      const databaseActions = document.createElement("div");
+      databaseActions.className = "database-actions";
+      const exportButton = document.createElement("button");
+      exportButton.type = "button";
+      exportButton.className = "database-button";
+      exportButton.textContent = "Exportieren";
+      exportButton.setAttribute("aria-label", "Datenbank exportieren");
+      exportButton.addEventListener("click", () => this.exportDatabase());
+
+      const importButton = document.createElement("button");
+      importButton.type = "button";
+      importButton.className = "database-button";
+      importButton.textContent = "Importieren";
+      importButton.setAttribute("aria-label", "Datenbank importieren");
+      const fileInput = document.createElement("input");
+      fileInput.type = "file";
+      fileInput.accept = ".json,application/json";
+      fileInput.className = "file-input";
+      fileInput.setAttribute("aria-label", "Sicherungsdatei auswählen");
+      fileInput.addEventListener("change", () => {
+        const [file] = fileInput.files;
+        fileInput.value = "";
+        if (file) this.importDatabase(file);
+      });
+      importButton.addEventListener("click", () => fileInput.click());
+      databaseActions.append(exportButton, importButton, fileInput);
+      toolbar.append(databaseActions);
     }
     const editLabel = document.createElement("label");
     editLabel.className = "edit-toggle";
