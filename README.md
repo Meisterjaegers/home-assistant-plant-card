@@ -85,16 +85,6 @@ must contain 1–40 lowercase letters, numbers, underscores, or hyphens.
 Existing dashboards using
 `custom:plant-manager-card` or `custom:coral-manager-card` continue to work.
 
-### Upgrading from Plant Manager
-
-The integration domain changed from `plant_manager` to `collection_manager`.
-Remove the old **Plant Manager** integration entry in Home Assistant, update
-the HACS repository to the new `home-assistant-collection-manager` URL, restart
-Home Assistant, then add **Collection Manager**. On first setup, the integration
-migrates the old combined or per-collection storage into the new collection
-storage. The saved plant and coral data is retained. Update the Lovelace resource
-to the new URL above.
-
 The integration and card are installed together by HACS. The Lovelace
 resource is a one-time dashboard setup step. The cards call the integration's
 authenticated Home Assistant API and do not store entries in browser storage.
