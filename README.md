@@ -49,22 +49,21 @@ than Home Assistant's Recorder database.
    - Open **Settings → Dashboards** and select **Resources** (in some Home
      Assistant versions, open the top-right **⋮** menu and choose **Resources**).
    - Choose **Add resource**.
-   - Enter `/collection_manager/collection-manager-card.js?v=0.11.0` as the URL and select
+   - Enter `/collection_manager/collection-manager-card.js?v=0.12.0` as the URL and select
      **JavaScript module** as the resource type. Save.
    - If **Resources** is not shown, enable **Advanced Mode** in your user
      profile and check again.
 5. Add a card to a dashboard:
    - Open the dashboard and choose **⋮ → Edit dashboard → Add card**.
-   - Search for **Collection Manager**, select it, and set its collection key,
-     singular label, and plural label in the card options. For example, use
-     `orchids`, `Orchidee`, and `Orchideen`.
+   - Search for **Collection Manager**, select it, and set its collection key
+     and singular label in the card options. For example, use `orchids` and
+     `Orchidee`.
    - Alternatively, choose **Manual** and use this YAML:
 
    ```yaml
    type: custom:collection-manager-card
    collection: orchids
    entity: Orchidee
-   plural: Orchideen
    ```
 
    For a dashboard configured in YAML mode, add this under the top-level
@@ -74,7 +73,7 @@ than Home Assistant's Recorder database.
    lovelace:
      mode: yaml
      resources:
-       - url: /collection_manager/collection-manager-card.js?v=0.11.0
+       - url: /collection_manager/collection-manager-card.js?v=0.12.0
          type: module
    ```
 

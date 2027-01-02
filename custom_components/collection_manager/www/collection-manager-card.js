@@ -3,7 +3,6 @@ class CollectionManagerCard extends HTMLElement {
     return {
       collection: "collection",
       entity: "Eintrag",
-      plural: "Einträge",
     };
   }
 
@@ -39,18 +38,16 @@ class CollectionManagerCard extends HTMLElement {
   setConfig(config) {
     const previousCollection = this.config && this.config.collection;
     const defaults = this.constructor.defaultConfig || CollectionManagerCard.getStubConfig();
-    this.config = { ...defaults, ...(config || {}) };
+    const { collection = defaults.collection, entity = defaults.entity } = config || {};
+    this.config = { collection, entity };
     if (
       !/^[a-z0-9_-]{1,40}$/.test(this.config.collection) ||
       typeof this.config.entity !== "string" ||
-      !this.config.entity.trim() ||
-      typeof this.config.plural !== "string" ||
-      !this.config.plural.trim()
+      !this.config.entity.trim()
     ) {
-      throw new Error("Bitte Sammlungsschlüssel, Einzahl und Mehrzahl gültig ausfüllen.");
+      throw new Error("Bitte Sammlungsschlüssel und Einzahl gültig ausfüllen.");
     }
     this.config.entity = this.config.entity.trim();
-    this.config.plural = this.config.plural.trim();
     this.render();
     if (this.loaded && previousCollection !== this.collection) this.loadItems();
   }
@@ -63,12 +60,8 @@ class CollectionManagerCard extends HTMLElement {
     return this.config.entity;
   }
 
-  get plural() {
-    return this.config.plural;
-  }
-
   get nameLabel() {
-    return `Name der ${this.plural.toLocaleLowerCase()}`;
+    return `Name der ${this.entity}`;
   }
 
   get collectionPath() {
@@ -102,7 +95,7 @@ class CollectionManagerCard extends HTMLElement {
       }
     } catch (error) {
       if (this.collection === collection && this.loadRequest === requestId) {
-        this.error = `${this.plural} konnten nicht geladen werden. Prüfe die Integration.`;
+        this.error = "Einträge konnten nicht geladen werden. Prüfe die Integration.";
       }
     } finally {
       if (this.loadRequest === requestId) {
@@ -146,6 +139,25 @@ class CollectionManagerCard extends HTMLElement {
       this.error = `${this.entity} konnte nicht gespeichert werden. Prüfe die Eingaben.`;
       this.render();
     }
+  }
+
+  matchesFilters(item) {
+    const query = this.filter.toLocaleLowerCase();
+    const matchesText = [item.name, item.species, item.location]
+      .some((value) => (value || "").toLocaleLowerCase().includes(query));
+    return matchesText && (!this.tagFilter || (item.tags || []).includes(this.tagFilter));
+  }
+
+  updateFilteredEntries() {
+    let visibleCount = 0;
+    this.shadowRoot.querySelectorAll(".entry").forEach((element) => {
+      const item = this.items[Number(element.dataset.index)];
+      const visible = Boolean(item && this.matchesFilters(item));
+      element.hidden = !visible;
+      if (visible) visibleCount += 1;
+    });
+    const empty = this.shadowRoot.querySelector(".empty");
+    if (empty) empty.hidden = visibleCount > 0 || (this.loading && this.items.length === 0);
   }
 
   editItem(item) {
@@ -225,7 +237,7 @@ class CollectionManagerCard extends HTMLElement {
         entries,
       };
       const confirmed = window.confirm(
-        `Der Import ersetzt nur die Sammlung „${this.collection}“ (${entries.length} ${this.plural}). Andere Sammlungen bleiben unverändert. Fortfahren?`,
+        `Der Import ersetzt nur die Sammlung „${this.collection}“ (${entries.length} Einträge). Andere Sammlungen bleiben unverändert. Fortfahren?`,
       );
       if (!confirmed) return;
 
@@ -249,17 +261,12 @@ class CollectionManagerCard extends HTMLElement {
     if (!this.shadowRoot) return;
     const activeElement = this.shadowRoot.activeElement;
     const activeControl = activeElement && activeElement.getAttribute("aria-label");
-    const searchLabel = `${this.plural} suchen`;
+    const searchLabel = `${this.entity} suchen`;
     const selectionStart = activeControl === searchLabel ? activeElement.selectionStart : null;
     const selectionEnd = activeControl === searchLabel ? activeElement.selectionEnd : null;
     const tags = [...new Set(this.items.flatMap((item) => item.tags || []))].sort();
     if (!tags.includes(this.tagFilter)) this.tagFilter = "";
-    const filtered = this.items.filter((item) => {
-      const query = this.filter.toLocaleLowerCase();
-      const matchesText = [item.name, item.species, item.location]
-        .some((value) => (value || "").toLocaleLowerCase().includes(query));
-      return matchesText && (!this.tagFilter || (item.tags || []).includes(this.tagFilter));
-    });
+    const filtered = this.items.filter((item) => this.matchesFilters(item));
 
     this.shadowRoot.replaceChildren();
     const style = document.createElement("style");
@@ -281,14 +288,19 @@ class CollectionManagerCard extends HTMLElement {
         box-shadow: var(--ha-card-box-shadow, 0 4px 18px rgba(0, 0, 0, 0.08));
       }
       .toolbar {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: start;
+        gap: 12px;
+        margin-bottom: 20px;
+      }
+      .database-actions {
         display: flex;
         flex-wrap: wrap;
-        align-items: center;
-        justify-content: flex-end;
-        gap: 12px;
-        margin-bottom: 16px;
+        grid-column: 1;
+        grid-row: 2;
+        gap: 8px;
       }
-      .database-actions { display: flex; flex-wrap: wrap; gap: 8px; }
       .database-button {
         min-height: 36px;
         padding: 8px 12px;
@@ -304,8 +316,11 @@ class CollectionManagerCard extends HTMLElement {
       .add-toggle {
         display: inline-flex;
         align-items: center;
+        grid-column: 1;
+        grid-row: 1;
         gap: 8px;
-        margin-right: auto;
+        min-width: 0;
+        justify-self: start;
         padding: 8px 0;
         border: 0;
         background: transparent;
@@ -326,9 +341,9 @@ class CollectionManagerCard extends HTMLElement {
         font-weight: 400;
       }
       .add-toggle[aria-expanded="true"]::before { content: "−"; }
-      .edit-toggle { display: inline-flex; align-items: center; gap: 6px;
-        cursor: pointer; white-space: nowrap; font-size: 14px;
-        color: var(--secondary-text-color, #8e8e93); }
+      .edit-toggle { position: relative; display: inline-flex; align-items: center;
+        grid-column: 2; grid-row: 1; justify-self: end;
+        width: 38px; height: 22px; cursor: pointer; }
       .edit-toggle input {
         appearance: none;
         position: relative;
@@ -358,7 +373,22 @@ class CollectionManagerCard extends HTMLElement {
       .edit-toggle input:checked { background: var(--primary-color, #007aff); }
       .edit-toggle input:checked::before { transform: translateX(16px); }
       .edit-toggle input:focus-visible { outline: 2px solid var(--primary-color, #007aff); }
+      .edit-toggle svg {
+        position: absolute;
+        top: 6px;
+        left: 6px;
+        width: 10px;
+        height: 10px;
+        fill: var(--secondary-text-color, #8e8e93);
+        pointer-events: none;
+        transition: transform 180ms ease, fill 180ms ease;
+      }
+      .edit-toggle input:checked + svg {
+        transform: translateX(16px);
+        fill: var(--primary-color, #007aff);
+      }
       form, .filters { display: grid; gap: 10px; }
+      .filters { margin-top: 16px; }
       input, button, select {
         box-sizing: border-box;
         min-height: 44px;
@@ -381,6 +411,7 @@ class CollectionManagerCard extends HTMLElement {
         border-radius: 16px;
         background: var(--secondary-background-color, #f2f2f7);
       }
+      .entry[hidden], .empty[hidden] { display: none; }
       .entry strong { font-size: 16px; font-weight: 600; }
       .actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
       .icon-button {
@@ -485,6 +516,7 @@ class CollectionManagerCard extends HTMLElement {
     editToggle.setAttribute("role", "switch");
     editToggle.checked = this.editMode;
     editToggle.setAttribute("aria-label", "Bearbeiten");
+    editToggle.title = "Bearbeiten";
     editToggle.addEventListener("change", () => {
       this.editMode = editToggle.checked;
       if (!this.editMode) {
@@ -493,9 +525,16 @@ class CollectionManagerCard extends HTMLElement {
       }
       this.render();
     });
-    const editText = document.createElement("span");
-    editText.textContent = "Bearbeiten";
-    editLabel.append(editToggle, editText);
+    const editIcon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    editIcon.setAttribute("viewBox", "0 0 24 24");
+    editIcon.setAttribute("aria-hidden", "true");
+    const editPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    editPath.setAttribute(
+      "d",
+      "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm17.71-10.04a1 1 0 0 0 0-1.42l-2.5-2.5a1 1 0 0 0-1.42 0l-1.83 1.83 3.75 3.75 2-1.66z",
+    );
+    editIcon.append(editPath);
+    editLabel.append(editToggle, editIcon);
     toolbar.append(editLabel);
     card.append(toolbar);
 
@@ -532,11 +571,11 @@ class CollectionManagerCard extends HTMLElement {
     const search = document.createElement("input");
     search.type = "search";
     search.placeholder = `Name, Art oder Standort suchen`;
-    search.setAttribute("aria-label", `${this.plural} suchen`);
+    search.setAttribute("aria-label", searchLabel);
     search.value = this.filter;
     search.addEventListener("input", () => {
       this.filter = search.value;
-      this.render();
+      this.updateFilteredEntries();
     });
     const tagSelect = document.createElement("select");
     tagSelect.setAttribute("aria-label", "Nach Tag filtern");
@@ -558,17 +597,19 @@ class CollectionManagerCard extends HTMLElement {
     }
     if (this.loading && this.items.length === 0) {
       const loading = document.createElement("p");
-      loading.textContent = `${this.plural} werden geladen…`;
+      loading.textContent = "Einträge werden geladen…";
       card.append(loading);
     }
-    if (filtered.length === 0 && !this.loading) {
-      const empty = document.createElement("p");
-      empty.textContent = `Keine ${this.plural} für diesen Filter gefunden.`;
-      card.append(empty);
-    }
-    filtered.forEach((entry) => {
+    const empty = document.createElement("p");
+    empty.className = "empty";
+    empty.textContent = "Keine Einträge für diesen Filter gefunden.";
+    empty.hidden = filtered.length > 0 || (this.loading && this.items.length === 0);
+    card.append(empty);
+    this.items.forEach((entry, index) => {
       const item = document.createElement("section");
       item.className = "entry";
+      item.dataset.index = String(index);
+      item.hidden = !this.matchesFilters(entry);
       const name = document.createElement("strong");
       name.textContent = entry.name;
       item.append(name);
@@ -652,7 +693,9 @@ class CollectionManagerCardEditor extends HTMLElement {
   }
 
   setConfig(config) {
-    this.config = { ...CollectionManagerCard.getStubConfig(), ...config };
+    const defaults = CollectionManagerCard.getStubConfig();
+    const { collection = defaults.collection, entity = defaults.entity } = config || {};
+    this.config = { collection, entity };
     this.render();
   }
 
@@ -676,13 +719,10 @@ class CollectionManagerCardEditor extends HTMLElement {
       <label>Eintrag (Einzahl)
         <input name="entity" autocomplete="off" required>
       </label>
-      <label>Einträge (Mehrzahl)
-        <input name="plural" autocomplete="off" required>
-      </label>
       <p class="error" aria-live="polite"></p>
     `;
 
-    for (const field of ["collection", "entity", "plural"]) {
+    for (const field of ["collection", "entity"]) {
       const input = this.shadowRoot.querySelector(`[name="${field}"]`);
       input.value = this.config[field] || "";
       input.addEventListener("input", () => {
@@ -695,13 +735,13 @@ class CollectionManagerCardEditor extends HTMLElement {
 
   updateConfig(dispatch) {
     const collectionIsValid = /^[a-z0-9_-]{1,40}$/.test(this.config.collection);
-    const labelsAreValid = Boolean(this.config.entity && this.config.plural);
+    const entityIsValid = Boolean(this.config.entity);
     const error = this.shadowRoot.querySelector(".error");
     error.textContent = collectionIsValid
-      ? labelsAreValid ? "" : "Einzahl und Mehrzahl müssen ausgefüllt sein."
+      ? entityIsValid ? "" : "Die Einzahl muss ausgefüllt sein."
       : "Der Schlüssel darf 1–40 Kleinbuchstaben, Zahlen, _ oder - enthalten.";
 
-    if (dispatch && collectionIsValid && labelsAreValid) {
+    if (dispatch && collectionIsValid && entityIsValid) {
       this.dispatchEvent(new CustomEvent("config-changed", {
         bubbles: true,
         composed: true,
@@ -715,14 +755,12 @@ class PlantManagerCard extends CollectionManagerCard {}
 PlantManagerCard.defaultConfig = {
   collection: "plants",
   entity: "Pflanze",
-  plural: "Pflanzen",
 };
 
 class CoralManagerCard extends CollectionManagerCard {}
 CoralManagerCard.defaultConfig = {
   collection: "corals",
   entity: "Koralle",
-  plural: "Korallen",
 };
 
 customElements.define("collection-manager-card-editor", CollectionManagerCardEditor);
