@@ -1,3 +1,6 @@
+const compareAlphabetically = (first, second) =>
+  first.localeCompare(second, "de", { numeric: true, sensitivity: "base" });
+
 class CollectionManagerCard extends HTMLElement {
   static getStubConfig() {
     return {
@@ -264,7 +267,8 @@ class CollectionManagerCard extends HTMLElement {
     const searchLabel = `${this.entity} suchen`;
     const selectionStart = activeControl === searchLabel ? activeElement.selectionStart : null;
     const selectionEnd = activeControl === searchLabel ? activeElement.selectionEnd : null;
-    const tags = [...new Set(this.items.flatMap((item) => item.tags || []))].sort();
+    const tags = [...new Set(this.items.flatMap((item) => item.tags || []))]
+      .sort(compareAlphabetically);
     if (!tags.includes(this.tagFilter)) this.tagFilter = "";
     const filtered = this.items.filter((item) => this.matchesFilters(item));
 
@@ -552,7 +556,9 @@ class CollectionManagerCard extends HTMLElement {
         form.elements.namedItem("name").value = this.editingItem.name;
         form.elements.namedItem("species").value = this.editingItem.species || "";
         form.elements.namedItem("location").value = this.editingItem.location || "";
-        form.elements.namedItem("tags").value = (this.editingItem.tags || []).join(", ");
+        form.elements.namedItem("tags").value = [...(this.editingItem.tags || [])]
+          .sort(compareAlphabetically)
+          .join(", ");
         const cancel = document.createElement("button");
         cancel.type = "button";
         cancel.textContent = "Abbrechen";
@@ -605,7 +611,10 @@ class CollectionManagerCard extends HTMLElement {
     empty.textContent = "Keine Einträge für diesen Filter gefunden.";
     empty.hidden = filtered.length > 0 || (this.loading && this.items.length === 0);
     card.append(empty);
-    this.items.forEach((entry, index) => {
+    this.items
+      .map((entry, index) => ({ entry, index }))
+      .sort((first, second) => compareAlphabetically(first.entry.name, second.entry.name))
+      .forEach(({ entry, index }) => {
       const item = document.createElement("section");
       item.className = "entry";
       item.dataset.index = String(index);
@@ -622,7 +631,7 @@ class CollectionManagerCard extends HTMLElement {
       }
       const tagList = document.createElement("div");
       tagList.className = "tags";
-      (entry.tags || []).forEach((tag) => {
+      [...(entry.tags || [])].sort(compareAlphabetically).forEach((tag) => {
         const label = document.createElement("span");
         label.className = "tag";
         label.textContent = tag;
@@ -669,7 +678,7 @@ class CollectionManagerCard extends HTMLElement {
         item.append(actions);
       }
       card.append(item);
-    });
+      });
     this.shadowRoot.append(card);
     if (activeControl === searchLabel) {
       const nextSearch = this.shadowRoot.querySelector(`[aria-label="${searchLabel}"]`);
