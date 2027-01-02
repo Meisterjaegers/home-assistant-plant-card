@@ -1,28 +1,32 @@
-# Home Assistant Plant & Coral Manager
+# Home Assistant Collection Manager
 
-A Home Assistant custom integration with Lovelace cards for managing houseplants
-and corals. Entries can have multiple tags and be filtered by name, location,
-and tags.
+A Home Assistant custom integration with a configurable Lovelace card for
+managing collections such as plants, corals, or any other user-defined type.
+Entries can have multiple tags and be filtered by name, location, and tags.
 
 ## Data storage
 
-The integration persists its data with Home Assistant's `Store` helper in its
+The integration persists data with Home Assistant's `Store` helper in its
 `.storage` directory. Home Assistant manages persistence and backups; do not edit
-the storage file by hand. The data is JSON internally:
+the storage file by hand. Collections are kept separately by their configured
+key:
 
 ```json
 {
-  "plants": [
-    {
-      "id": "a-unique-id",
-      "name": "Monstera",
-      "species": "Monstera deliciosa",
-      "location": "Living room",
-      "tags": ["tropical", "bright-indirect-light"],
-      "notes": ""
-    }
-  ],
-  "corals": []
+  "collections": {
+    "plants": [
+      {
+        "id": "a-unique-id",
+        "name": "Monstera",
+        "species": "Monstera deliciosa",
+        "location": "Living room",
+        "tags": ["tropical", "bright-indirect-light"],
+        "notes": ""
+      }
+    ],
+    "corals": [],
+    "orchids": []
+  }
 }
 ```
 
@@ -40,28 +44,29 @@ than Home Assistant's Recorder database.
 
 1. In HACS, open **⋮ → Custom repositories**.
 2. Add `https://github.com/Meisterjaegers/home-assistant-plant-card` with the
-   category **Integration**, then download **Plant Manager**.
-3. Restart Home Assistant and add **Plant Manager** from
+category **Integration**, then download **Collection Manager**.
+3. Restart Home Assistant and add **Collection Manager** from
    **Settings → Devices & services → Add integration**.
 4. Register the card JavaScript as a dashboard resource:
    - Open **Settings → Dashboards** and select **Resources** (in some Home
      Assistant versions, open the top-right **⋮** menu and choose **Resources**).
    - Choose **Add resource**.
-   - Enter `/plant_manager/plant-manager-card.js?v=0.8.0` as the URL and select
+   - Enter `/plant_manager/collection-manager-card.js?v=0.9.0` as the URL and select
      **JavaScript module** as the resource type. Save.
    - If **Resources** is not shown, enable **Advanced Mode** in your user
      profile and check again.
 5. Add a card to a dashboard:
    - Open the dashboard and choose **⋮ → Edit dashboard → Add card**.
-   - Search for **Plant Manager** or **Coral Manager**, select the card, and save.
-   - Alternatively, choose **Manual** and use one of these configurations:
+   - Search for **Collection Manager**, select it, and set its collection key,
+     singular label, and plural label in the card options. For example, use
+     `orchids`, `Orchidee`, and `Orchideen`.
+   - Alternatively, choose **Manual** and use this YAML:
 
    ```yaml
-   type: custom:plant-manager-card
-   ```
-
-   ```yaml
-   type: custom:coral-manager-card
+   type: custom:collection-manager-card
+   collection: orchids
+   entity: Orchidee
+   plural: Orchideen
    ```
 
    For a dashboard configured in YAML mode, add this under the top-level
@@ -71,23 +76,18 @@ than Home Assistant's Recorder database.
    lovelace:
      mode: yaml
      resources:
-       - url: /plant_manager/plant-manager-card.js?v=0.8.0
+       - url: /plant_manager/collection-manager-card.js?v=0.9.0
          type: module
    ```
 
    Then add the card YAML to the dashboard's YAML configuration.
 
-The same JavaScript resource provides both cards. To add the coral card, use
-this card configuration instead:
+Use the same `collection` key on multiple cards to show and edit the same data.
+Different keys keep their entries separate. Keys must contain 1–40 lowercase
+letters, numbers, underscores, or hyphens. Existing dashboards using
+`custom:plant-manager-card` or `custom:coral-manager-card` continue to work.
 
-```yaml
-type: custom:coral-manager-card
-```
-
-Plants and corals use the same fields and editing controls, but are stored in
-separate collections.
-
-The integration and both cards are installed together by HACS. The Lovelace
+The integration and card are installed together by HACS. The Lovelace
 resource is a one-time dashboard setup step. The cards call the integration's
 authenticated Home Assistant API and do not store entries in browser storage.
 Each card has no heading. Its **Bearbeiten** switch shows the add button and
@@ -98,33 +98,33 @@ iOS-inspired controls and follows Home Assistant's active theme.
 
 ## API
 
-- `GET /api/plant_manager/plants` — list plants
-- `POST /api/plant_manager/plants` — create a plant
-- `PUT /api/plant_manager/plants` — update an existing plant (include `id`)
-- `DELETE /api/plant_manager/plants` — delete a plant (include `id`)
-- `GET /api/plant_manager/corals` — list corals
-- `POST /api/plant_manager/corals` — create a coral
-- `PUT /api/plant_manager/corals` — update a coral (include `id`)
-- `DELETE /api/plant_manager/corals` — delete a coral (include `id`)
+- `GET /api/plant_manager/collection?collection=<key>` — list entries
+- `POST /api/plant_manager/collection` — create an entry (include `collection`)
+- `PUT /api/plant_manager/collection` — update an entry (include `collection` and `id`)
+- `DELETE /api/plant_manager/collection` — delete an entry (include `collection` and `id`)
+- The previous `/api/plant_manager/plants` and `/api/plant_manager/corals`
+  endpoints remain available for compatibility.
 
 Each entry requires a non-empty `name`. `species`, `location`, `notes`, and
 `tags` are optional. Tags are stored as unique, trimmed strings.
 
 ## Preview
 
-Open `preview.html` in a browser to preview both cards with sample data. The
-page loads the same JavaScript file used by the integration and mocks its API,
-so card UI changes appear in the preview without maintaining a separate copy.
+Open `preview.html` in a browser to preview plant and coral collections with
+sample data. The page loads the same JavaScript file used by the integration
+and mocks its API, so card UI changes appear in the preview without maintaining
+a separate copy.
 Changes made in the preview only affect its in-memory sample data.
 
 After updating the integration, restart Home Assistant. If an existing
 dashboard still shows an older design, update its resource URL to include the
 current `?v=` version and hard-refresh the browser.
 
-When **Bearbeiten** is enabled, use **Exportieren** to download a JSON backup
-of both collections. **Importieren** restores both collections from a version 1
-backup and replaces the current data after confirmation. The import is
-rejected without changing stored data if the file format or entries are invalid.
+When **Bearbeiten** is enabled, use **Exportieren** to download a JSON backup of
+all collections. **Importieren** replaces all existing data after confirmation.
+Version 1 backups containing plants and corals remain importable; new backups
+use version 2 and include every configured collection. Invalid backups are
+rejected without changing stored data.
 
 ## Development
 

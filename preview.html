@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Pflanzen- und Korallenkarten – Vorschau</title>
+    <title>Sammlungsverwaltung – Vorschau</title>
     <style>
       :root {
         color-scheme: light;
@@ -74,11 +74,15 @@
     <main>
       <section>
         <p class="preview-label">Pflanzenkarte</p>
-        <plant-manager-card></plant-manager-card>
+        <collection-manager-card
+          data-preview-config='{"collection":"plants","entity":"Pflanze","plural":"Pflanzen"}'
+        ></collection-manager-card>
       </section>
       <section>
         <p class="preview-label">Korallenkarte</p>
-        <coral-manager-card></coral-manager-card>
+        <collection-manager-card
+          data-preview-config='{"collection":"corals","entity":"Koralle","plural":"Korallen"}'
+        ></collection-manager-card>
       </section>
     </main>
     <script>
@@ -136,41 +140,65 @@
 
         const hass = {
           async callApi(method, path, body) {
-            const collection = path.split("/").pop();
+            const url = new URL(path, window.location.href);
+            const collection =
+              url.searchParams.get("collection") ||
+              (body && body.collection) ||
+              url.pathname.split("/").pop();
             if (collection === "database") {
               if (method === "GET") {
                 return {
-                  version: 1,
-                  plants: samplePlants.map((entry) => ({ ...entry, tags: [...entry.tags] })),
-                  corals: sampleCorals.map((entry) => ({ ...entry, tags: [...entry.tags] })),
+                  version: 2,
+                  collections: Object.fromEntries(
+                    Object.entries(sampleCollections).map(([name, entries]) => [
+                      name,
+                      entries.map((entry) => ({ ...entry, tags: [...entry.tags] })),
+                    ]),
+                  ),
                 };
               }
               if (method === "POST") {
-                sampleCollections.plants.splice(0, samplePlants.length, ...body.plants);
-                sampleCollections.corals.splice(0, sampleCorals.length, ...body.corals);
+                const collections = body.version === 1
+                  ? { plants: body.plants, corals: body.corals }
+                  : body.collections;
+                Object.keys(sampleCollections).forEach((name) => delete sampleCollections[name]);
+                Object.entries(collections).forEach(([name, entries]) => {
+                  sampleCollections[name] = entries.map((entry) => ({
+                    ...entry,
+                    tags: [...entry.tags],
+                  }));
+                });
                 return { success: true };
               }
             }
-            const entries = sampleCollections[collection];
-            if (!entries) {
-              throw new Error(`Unbekannter Vorschau-Endpunkt: ${path}`);
-            }
             if (method === "GET") {
               return {
-                [collection]: entries.map((entry) => ({ ...entry, tags: [...entry.tags] })),
+                [collection]: (sampleCollections[collection] || []).map((entry) => ({
+                  ...entry,
+                  tags: [...entry.tags],
+                })),
               };
             }
+            let entries = sampleCollections[collection];
+            if (!entries) {
+              entries = [];
+              sampleCollections[collection] = entries;
+            }
             if (method === "POST") {
-              entries.push({ ...body, id: `preview-${Date.now()}` });
+              const entry = { ...body };
+              delete entry.collection;
+              entries.push({ ...entry, id: `preview-${Date.now()}` });
               return entries[entries.length - 1];
             }
             if (method === "PUT") {
               const index = entries.findIndex((entry) => entry.id === body.id);
               if (index === -1) throw new Error("Eintrag nicht gefunden");
+              const updatedEntry = { ...body };
+              delete updatedEntry.collection;
               entries[index] = {
                 ...entries[index],
-                ...body,
-                tags: [...body.tags],
+                ...updatedEntry,
+                tags: [...updatedEntry.tags],
               };
               return entries[index];
             }
@@ -184,8 +212,8 @@
           },
         };
 
-        document.querySelectorAll("plant-manager-card, coral-manager-card").forEach((card) => {
-          card.setConfig({});
+        document.querySelectorAll("collection-manager-card").forEach((card) => {
+          card.setConfig(JSON.parse(card.dataset.previewConfig));
           card.hass = hass;
         });
       });

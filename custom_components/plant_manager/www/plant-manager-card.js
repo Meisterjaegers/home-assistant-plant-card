@@ -1,6 +1,14 @@
 class CollectionManagerCard extends HTMLElement {
   static getStubConfig() {
-    return {};
+    return {
+      collection: "collection",
+      entity: "Eintrag",
+      plural: "Einträge",
+    };
+  }
+
+  static getConfigElement() {
+    return document.createElement("collection-manager-card-editor");
   }
 
   constructor() {
@@ -10,6 +18,7 @@ class CollectionManagerCard extends HTMLElement {
     this.filter = "";
     this.tagFilter = "";
     this.loading = false;
+    this.loadRequest = 0;
     this.loaded = false;
     this.editingItem = null;
     this.editMode = false;
@@ -18,31 +27,50 @@ class CollectionManagerCard extends HTMLElement {
   }
 
   connectedCallback() {
-    window.addEventListener("plant-manager-database-updated", this.handleDatabaseUpdated);
+    window.addEventListener("collection-manager-database-updated", this.handleDatabaseUpdated);
   }
 
   disconnectedCallback() {
-    window.removeEventListener("plant-manager-database-updated", this.handleDatabaseUpdated);
+    window.removeEventListener("collection-manager-database-updated", this.handleDatabaseUpdated);
   }
 
-  setConfig() {
+  setConfig(config) {
+    const previousCollection = this.config && this.config.collection;
+    const defaults = this.constructor.defaultConfig || CollectionManagerCard.getStubConfig();
+    this.config = { ...defaults, ...(config || {}) };
+    if (
+      !/^[a-z0-9_-]{1,40}$/.test(this.config.collection) ||
+      typeof this.config.entity !== "string" ||
+      !this.config.entity.trim() ||
+      typeof this.config.plural !== "string" ||
+      !this.config.plural.trim()
+    ) {
+      throw new Error("Bitte Sammlungsschlüssel, Einzahl und Mehrzahl gültig ausfüllen.");
+    }
+    this.config.entity = this.config.entity.trim();
+    this.config.plural = this.config.plural.trim();
     this.render();
+    if (this.loaded && previousCollection !== this.collection) this.loadItems();
   }
 
   get collection() {
-    return this.constructor.collection;
+    return this.config.collection;
   }
 
   get entity() {
-    return this.constructor.entity;
+    return this.config.entity;
   }
 
   get plural() {
-    return this.constructor.plural;
+    return this.config.plural;
   }
 
   get nameLabel() {
-    return this.constructor.nameLabel;
+    return `Name der ${this.plural.toLocaleLowerCase()}`;
+  }
+
+  get collectionPath() {
+    return `plant_manager/collection?collection=${encodeURIComponent(this.collection)}`;
   }
 
   set hass(hass) {
@@ -54,17 +82,28 @@ class CollectionManagerCard extends HTMLElement {
   }
 
   async loadItems() {
-    if (this.loading) return;
+    const collection = this.collection;
+    if (this.loading && this.loadingCollection === collection) return;
     this.loading = true;
+    this.loadingCollection = collection;
+    const requestId = ++this.loadRequest;
     try {
-      const result = await this._hass.callApi("GET", `plant_manager/${this.collection}`);
-      this.items = result[this.collection] || [];
-      this.error = "";
+      const path = `plant_manager/collection?collection=${encodeURIComponent(collection)}`;
+      const result = await this._hass.callApi("GET", path);
+      if (this.collection === collection && this.loadRequest === requestId) {
+        this.items = result[collection] || [];
+        this.error = "";
+      }
     } catch (error) {
-      this.error = `${this.plural} konnten nicht geladen werden. Prüfe die Integration.`;
+      if (this.collection === collection && this.loadRequest === requestId) {
+        this.error = `${this.plural} konnten nicht geladen werden. Prüfe die Integration.`;
+      }
     } finally {
-      this.loading = false;
-      this.render();
+      if (this.loadRequest === requestId) {
+        this.loading = false;
+        this.loadingCollection = null;
+        this.render();
+      }
     }
   }
 
@@ -82,14 +121,18 @@ class CollectionManagerCard extends HTMLElement {
     };
     try {
       if (this.editingItem) {
-        await this._hass.callApi("PUT", `plant_manager/${this.collection}`, {
+        await this._hass.callApi("PUT", this.collectionPath, {
           ...item,
           id: this.editingItem.id,
+          collection: this.collection,
         });
         this.editingItem = null;
         this.addFormOpen = false;
       } else {
-        await this._hass.callApi("POST", `plant_manager/${this.collection}`, item);
+        await this._hass.callApi("POST", this.collectionPath, {
+          ...item,
+          collection: this.collection,
+        });
         this.addFormOpen = false;
       }
       await this.loadItems();
@@ -114,7 +157,10 @@ class CollectionManagerCard extends HTMLElement {
 
   async deleteItem(id) {
     try {
-      await this._hass.callApi("DELETE", `plant_manager/${this.collection}`, { id });
+      await this._hass.callApi("DELETE", this.collectionPath, {
+        id,
+        collection: this.collection,
+      });
       if (this.editingItem && this.editingItem.id === id) {
         this.editingItem = null;
         this.addFormOpen = false;
@@ -135,7 +181,7 @@ class CollectionManagerCard extends HTMLElement {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `plant-manager-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      link.download = `collection-manager-backup-${new Date().toISOString().slice(0, 10)}.json`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 0);
       this.error = "";
@@ -150,15 +196,25 @@ class CollectionManagerCard extends HTMLElement {
       const backup = JSON.parse(await file.text());
       if (
         !backup ||
-        backup.version !== 1 ||
-        !Array.isArray(backup.plants) ||
-        !Array.isArray(backup.corals)
+        ![1, 2].includes(backup.version) ||
+        (backup.version === 1 &&
+          (!Array.isArray(backup.plants) || !Array.isArray(backup.corals))) ||
+        (backup.version === 2 &&
+          (!backup.collections || typeof backup.collections !== "object" ||
+            Array.isArray(backup.collections) ||
+            Object.values(backup.collections).some((entries) => !Array.isArray(entries))))
       ) {
         throw new Error("Unsupported backup format");
       }
 
+      const collections = backup.version === 1
+        ? { plants: backup.plants, corals: backup.corals }
+        : backup.collections;
+      const collectionSummary = Object.entries(collections)
+        .map(([name, entries]) => `${entries.length} ${name}`)
+        .join(", ");
       const confirmed = window.confirm(
-        `Der Import ersetzt alle vorhandenen Pflanzen und Korallen durch die Sicherung (${backup.plants.length} Pflanzen, ${backup.corals.length} Korallen). Fortfahren?`,
+        `Der Import ersetzt alle vorhandenen Sammlungen durch die Sicherung (${collectionSummary || "leer"}). Fortfahren?`,
       );
       if (!confirmed) return;
 
@@ -166,7 +222,7 @@ class CollectionManagerCard extends HTMLElement {
       this.editingItem = null;
       this.addFormOpen = false;
       this.error = "";
-      window.dispatchEvent(new Event("plant-manager-database-updated"));
+      window.dispatchEvent(new Event("collection-manager-database-updated"));
       await this.loadItems();
     } catch (error) {
       this.error = "Import fehlgeschlagen. Prüfe die Sicherungsdatei und versuche es erneut.";
@@ -573,31 +629,97 @@ class CollectionManagerCard extends HTMLElement {
   }
 }
 
+class CollectionManagerCardEditor extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this.config = CollectionManagerCard.getStubConfig();
+  }
+
+  setConfig(config) {
+    this.config = { ...CollectionManagerCard.getStubConfig(), ...config };
+    this.render();
+  }
+
+  render() {
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host { display: block; color: var(--primary-text-color); }
+        label { display: grid; gap: 6px; margin: 12px 0; font-size: 14px; }
+        input { box-sizing: border-box; min-height: 42px; padding: 8px 10px;
+          border: 1px solid var(--divider-color); border-radius: 8px;
+          background: var(--card-background-color); color: var(--primary-text-color);
+          font: inherit; }
+        p { color: var(--secondary-text-color); font-size: 13px; }
+        .error { color: var(--error-color); }
+      </style>
+      <p>Der Sammlungsschlüssel speichert die Einträge getrennt. Derselbe Schlüssel
+        in mehreren Karten zeigt dieselbe Sammlung.</p>
+      <label>Sammlungsschlüssel
+        <input name="collection" autocomplete="off" required>
+      </label>
+      <label>Eintrag (Einzahl)
+        <input name="entity" autocomplete="off" required>
+      </label>
+      <label>Einträge (Mehrzahl)
+        <input name="plural" autocomplete="off" required>
+      </label>
+      <p class="error" aria-live="polite"></p>
+    `;
+
+    for (const field of ["collection", "entity", "plural"]) {
+      const input = this.shadowRoot.querySelector(`[name="${field}"]`);
+      input.value = this.config[field] || "";
+      input.addEventListener("input", () => {
+        this.config[field] = input.value.trim();
+        this.updateConfig(false);
+      });
+      input.addEventListener("change", () => this.updateConfig(true));
+    }
+  }
+
+  updateConfig(dispatch) {
+    const collectionIsValid = /^[a-z0-9_-]{1,40}$/.test(this.config.collection);
+    const labelsAreValid = Boolean(this.config.entity && this.config.plural);
+    const error = this.shadowRoot.querySelector(".error");
+    error.textContent = collectionIsValid
+      ? labelsAreValid ? "" : "Einzahl und Mehrzahl müssen ausgefüllt sein."
+      : "Der Schlüssel darf 1–40 Kleinbuchstaben, Zahlen, _ oder - enthalten.";
+
+    if (dispatch && collectionIsValid && labelsAreValid) {
+      this.dispatchEvent(new CustomEvent("config-changed", {
+        bubbles: true,
+        composed: true,
+        detail: { config: { ...this.config } },
+      }));
+    }
+  }
+}
+
 class PlantManagerCard extends CollectionManagerCard {}
-PlantManagerCard.collection = "plants";
-PlantManagerCard.entity = "Pflanze";
-PlantManagerCard.plural = "Pflanzen";
-PlantManagerCard.nameLabel = "Pflanzenname";
+PlantManagerCard.defaultConfig = {
+  collection: "plants",
+  entity: "Pflanze",
+  plural: "Pflanzen",
+};
 
 class CoralManagerCard extends CollectionManagerCard {}
-CoralManagerCard.collection = "corals";
-CoralManagerCard.entity = "Koralle";
-CoralManagerCard.plural = "Korallen";
-CoralManagerCard.nameLabel = "Korallenname";
+CoralManagerCard.defaultConfig = {
+  collection: "corals",
+  entity: "Koralle",
+  plural: "Korallen",
+};
 
+customElements.define("collection-manager-card-editor", CollectionManagerCardEditor);
+customElements.define("collection-manager-card", CollectionManagerCard);
 customElements.define("plant-manager-card", PlantManagerCard);
 customElements.define("coral-manager-card", CoralManagerCard);
 
 window.customCards = window.customCards || [];
 window.customCards.push(
   {
-    type: "plant-manager-card",
-    name: "Plant Manager",
-    description: "Manage plants with tags, search, and filters.",
-  },
-  {
-    type: "coral-manager-card",
-    name: "Coral Manager",
-    description: "Manage corals with tags, search, and filters.",
+    type: "collection-manager-card",
+    name: "Collection Manager",
+    description: "Manage a configurable collection with tags and filters.",
   },
 );

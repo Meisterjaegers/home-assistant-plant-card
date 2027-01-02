@@ -1,4 +1,6 @@
 from copy import deepcopy
+import re
+from typing import Optional
 from uuid import uuid4
 
 from homeassistant.components.http import HomeAssistantView
@@ -6,6 +8,15 @@ from homeassistant.core import HomeAssistant
 
 from .const import DOMAIN
 
+_COLLECTION_PATTERN = re.compile(r"^[a-z0-9_-]{1,40}$")
+
+
+def _validate_collection_name(name):
+    if not isinstance(name, str) or not _COLLECTION_PATTERN.fullmatch(name):
+        raise ValueError(
+            "Collection key must be 1-40 lowercase letters, numbers, underscores, or hyphens"
+        )
+    return name
 
 def _normalize_entry(payload, existing=None):
     if not isinstance(payload, dict):
@@ -40,10 +51,14 @@ def _normalize_entry(payload, existing=None):
 
 async def _save_collection(hass, collection, entries):
     data = hass.data[DOMAIN]
-    stored = {name: data[name] for name in ("plants", "corals")}
-    stored[collection] = entries
+    collections = {**data["collections"], collection: entries}
+    stored = {
+        "collections": collections,
+        "plants": collections.get("plants", []),
+        "corals": collections.get("corals", []),
+    }
     await data["store"].async_save(stored)
-    data[collection] = entries
+    data["collections"] = collections
 
 
 def _normalize_import_collection(entries, collection):
@@ -74,14 +89,12 @@ class DatabaseView(HomeAssistantView):
         self.hass = hass
 
     def _database(self):
-        data = self.hass.data[DOMAIN]
         return {
-            "version": 1,
-            "plants": deepcopy(data["plants"]),
-            "corals": deepcopy(data["corals"]),
+            "version": 2,
+            "collections": deepcopy(self.hass.data[DOMAIN]["collections"]),
         }
 
-    async def get(self, request):
+    async def get(self, _request):
         return self.json(self._database())
 
     async def post(self, request):
@@ -90,48 +103,80 @@ class DatabaseView(HomeAssistantView):
         except ValueError:
             return self.json_message("Invalid JSON body", status_code=400)
 
-        if (
-            not isinstance(payload, dict)
-            or type(payload.get("version")) is not int
-            or payload["version"] != 1
-        ):
+        if not isinstance(payload, dict) or type(payload.get("version")) is not int:
             return self.json_message("Unsupported backup format", status_code=400)
         try:
-            plants = _normalize_import_collection(payload.get("plants"), "plants")
-            corals = _normalize_import_collection(payload.get("corals"), "corals")
+            if payload["version"] == 1:
+                imported = {
+                    "plants": payload.get("plants"),
+                    "corals": payload.get("corals"),
+                }
+            elif payload["version"] == 2 and isinstance(payload.get("collections"), dict):
+                imported = payload["collections"]
+            else:
+                return self.json_message("Unsupported backup format", status_code=400)
+
+            collections = {}
+            for name, entries in imported.items():
+                _validate_collection_name(name)
+                collections[name] = _normalize_import_collection(entries, name)
         except ValueError as err:
             return self.json_message(str(err), status_code=400)
 
         data = self.hass.data[DOMAIN]
-        stored = {"plants": plants, "corals": corals}
+        stored = {
+            "collections": collections,
+            "plants": collections.get("plants", []),
+            "corals": collections.get("corals", []),
+        }
         await data["store"].async_save(stored)
-        data.update(stored)
+        data["collections"] = collections
         return self.json({"success": True})
 
 
 class CollectionManagerView(HomeAssistantView):
     requires_auth = True
 
-    def __init__(self, hass: HomeAssistant, collection: str):
+    def __init__(self, hass: HomeAssistant, collection: Optional[str] = None):
         self.hass = hass
         self.collection = collection
-        self.url = f"/api/plant_manager/{collection}"
-        self.name = f"api:plant_manager:{collection}"
+        if collection is None:
+            self.url = "/api/plant_manager/collection"
+            self.name = "api:plant_manager:collection"
+        else:
+            self.url = f"/api/plant_manager/{collection}"
+            self.name = f"api:plant_manager:{collection}"
+
+    def _collection_for_request(self, request, payload=None):
+        if self.collection is not None:
+            return self.collection
+        if payload is not None and not isinstance(payload, dict):
+            raise ValueError("Request body must be an object")
+        name = request.query.get("collection") if payload is None else payload.get("collection")
+        try:
+            return _validate_collection_name(name)
+        except ValueError as err:
+            raise ValueError("A valid collection key is required") from err
 
     async def get(self, request):
-        return self.json(
-            {self.collection: deepcopy(self.hass.data[DOMAIN][self.collection])}
-        )
+        try:
+            collection = self._collection_for_request(request)
+        except ValueError as err:
+            return self.json_message(str(err), status_code=400)
+        entries = self.hass.data[DOMAIN]["collections"].get(collection, [])
+        return self.json({collection: deepcopy(entries)})
 
     async def post(self, request):
         try:
-            entry = _normalize_entry(await request.json())
+            payload = await request.json()
+            collection = self._collection_for_request(request, payload)
+            entry = _normalize_entry(payload)
         except ValueError as err:
             return self.json_message(str(err), status_code=400)
 
         data = self.hass.data[DOMAIN]
-        entries = [*data[self.collection], entry]
-        await _save_collection(self.hass, self.collection, entries)
+        entries = [*data["collections"].get(collection, []), entry]
+        await _save_collection(self.hass, collection, entries)
         return self.json(entry, status_code=201)
 
     async def put(self, request):
@@ -141,9 +186,13 @@ class CollectionManagerView(HomeAssistantView):
             return self.json_message("Invalid JSON body", status_code=400)
         if not isinstance(payload, dict) or not isinstance(payload.get("id"), str):
             return self.json_message("Entry id is required", status_code=400)
+        try:
+            collection = self._collection_for_request(request, payload)
+        except ValueError as err:
+            return self.json_message(str(err), status_code=400)
 
         data = self.hass.data[DOMAIN]
-        entries = data[self.collection]
+        entries = data["collections"].get(collection, [])
         existing = next(
             (entry for entry in entries if entry["id"] == payload["id"]),
             None,
@@ -158,7 +207,7 @@ class CollectionManagerView(HomeAssistantView):
         index = entries.index(existing)
         updated_entries = list(entries)
         updated_entries[index] = updated
-        await _save_collection(self.hass, self.collection, updated_entries)
+        await _save_collection(self.hass, collection, updated_entries)
         return self.json(updated)
 
     async def delete(self, request):
@@ -168,11 +217,15 @@ class CollectionManagerView(HomeAssistantView):
             return self.json_message("Invalid JSON body", status_code=400)
         if not isinstance(payload, dict) or not isinstance(payload.get("id"), str):
             return self.json_message("Entry id is required", status_code=400)
+        try:
+            collection = self._collection_for_request(request, payload)
+        except ValueError as err:
+            return self.json_message(str(err), status_code=400)
 
         data = self.hass.data[DOMAIN]
-        entries = data[self.collection]
+        entries = data["collections"].get(collection, [])
         remaining = [entry for entry in entries if entry["id"] != payload["id"]]
         if len(remaining) == len(entries):
             return self.json_message("Entry not found", status_code=404)
-        await _save_collection(self.hass, self.collection, remaining)
+        await _save_collection(self.hass, collection, remaining)
         return self.json({"success": True})
