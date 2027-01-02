@@ -72,11 +72,11 @@ class CollectionManagerCard extends HTMLElement {
   }
 
   get collectionPath() {
-    return `plant_manager/collection?collection=${encodeURIComponent(this.collection)}`;
+    return `collection_manager/collection?collection=${encodeURIComponent(this.collection)}`;
   }
 
   get databasePath() {
-    return `plant_manager/database?collection=${encodeURIComponent(this.collection)}`;
+    return `collection_manager/database?collection=${encodeURIComponent(this.collection)}`;
   }
 
   set hass(hass) {
@@ -94,7 +94,7 @@ class CollectionManagerCard extends HTMLElement {
     this.loadingCollection = collection;
     const requestId = ++this.loadRequest;
     try {
-      const path = `plant_manager/collection?collection=${encodeURIComponent(collection)}`;
+      const path = `collection_manager/collection?collection=${encodeURIComponent(collection)}`;
       const result = await this._hass.callApi("GET", path);
       if (this.collection === collection && this.loadRequest === requestId) {
         this.items = result[collection] || [];

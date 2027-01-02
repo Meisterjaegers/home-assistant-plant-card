@@ -89,11 +89,11 @@ def _normalize_import_collection(entries, collection):
 
 class DatabaseView(HomeAssistantView):
     requires_auth = True
-    url = "/api/plant_manager/database"
-    name = "api:plant_manager:database"
 
-    def __init__(self, hass: HomeAssistant):
+    def __init__(self, hass: HomeAssistant, api_domain: str = DOMAIN):
         self.hass = hass
+        self.url = f"/api/{api_domain}/database"
+        self.name = f"api:{api_domain}:database"
 
     def _collection(self, request, payload=None):
         try:
@@ -159,15 +159,20 @@ class DatabaseView(HomeAssistantView):
 class CollectionManagerView(HomeAssistantView):
     requires_auth = True
 
-    def __init__(self, hass: HomeAssistant, collection: Optional[str] = None):
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        collection: Optional[str] = None,
+        api_domain: str = DOMAIN,
+    ):
         self.hass = hass
         self.collection = collection
         if collection is None:
-            self.url = "/api/plant_manager/collection"
-            self.name = "api:plant_manager:collection"
+            self.url = f"/api/{api_domain}/collection"
+            self.name = f"api:{api_domain}:collection"
         else:
-            self.url = f"/api/plant_manager/{collection}"
-            self.name = f"api:plant_manager:{collection}"
+            self.url = f"/api/{api_domain}/{collection}"
+            self.name = f"api:{api_domain}:{collection}"
 
     def _collection_for_request(self, request, payload=None):
         if self.collection is not None:

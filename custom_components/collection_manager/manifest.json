@@ -1,0 +1,10 @@
+{
+  "domain": "collection_manager",
+  "name": "Collection Manager",
+  "codeowners": [],
+  "config_flow": true,
+  "documentation": "https://github.com/Meisterjaegers/home-assistant-collection-manager",
+  "iot_class": "local_push",
+  "requirements": [],
+  "version": "0.11.0"
+}

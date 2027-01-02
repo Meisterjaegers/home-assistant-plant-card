@@ -41,7 +41,7 @@ than Home Assistant's Recorder database.
 ## Install
 
 1. In HACS, open **⋮ → Custom repositories**.
-2. Add `https://github.com/Meisterjaegers/home-assistant-plant-card` with the
+2. Add `https://github.com/Meisterjaegers/home-assistant-collection-manager` with the
    category **Integration**, then download **Collection Manager**.
 3. Restart Home Assistant and add **Collection Manager** from
    **Settings → Devices & services → Add integration**.
@@ -49,7 +49,7 @@ than Home Assistant's Recorder database.
    - Open **Settings → Dashboards** and select **Resources** (in some Home
      Assistant versions, open the top-right **⋮** menu and choose **Resources**).
    - Choose **Add resource**.
-   - Enter `/plant_manager/collection-manager-card.js?v=0.10.0` as the URL and select
+   - Enter `/collection_manager/collection-manager-card.js?v=0.11.0` as the URL and select
      **JavaScript module** as the resource type. Save.
    - If **Resources** is not shown, enable **Advanced Mode** in your user
      profile and check again.
@@ -74,7 +74,7 @@ than Home Assistant's Recorder database.
    lovelace:
      mode: yaml
      resources:
-       - url: /plant_manager/collection-manager-card.js?v=0.10.0
+       - url: /collection_manager/collection-manager-card.js?v=0.11.0
          type: module
    ```
 
@@ -85,6 +85,16 @@ key share that collection; different keys have separate data and backups. Keys
 must contain 1–40 lowercase letters, numbers, underscores, or hyphens.
 Existing dashboards using
 `custom:plant-manager-card` or `custom:coral-manager-card` continue to work.
+
+### Upgrading from Plant Manager
+
+The integration domain changed from `plant_manager` to `collection_manager`.
+Remove the old **Plant Manager** integration entry in Home Assistant, update
+the HACS repository to the new `home-assistant-collection-manager` URL, restart
+Home Assistant, then add **Collection Manager**. On first setup, the integration
+migrates the old combined or per-collection storage into the new collection
+storage. The saved plant and coral data is retained. Update the Lovelace resource
+to the new URL above.
 
 The integration and card are installed together by HACS. The Lovelace
 resource is a one-time dashboard setup step. The cards call the integration's
@@ -97,15 +107,14 @@ iOS-inspired controls and follows Home Assistant's active theme.
 
 ## API
 
-- `GET /api/plant_manager/collection?collection=<key>` — list entries
-- `POST /api/plant_manager/collection` — create an entry (include `collection`)
-- `PUT /api/plant_manager/collection` — update an entry (include `collection` and `id`)
-- `DELETE /api/plant_manager/collection` — delete an entry (include `collection` and `id`)
-- `GET /api/plant_manager/database?collection=<key>` — export one collection
-- `POST /api/plant_manager/database?collection=<key>` — replace one collection
+- `GET /api/collection_manager/collection?collection=<key>` — list entries
+- `POST /api/collection_manager/collection` — create an entry (include `collection`)
+- `PUT /api/collection_manager/collection` — update an entry (include `collection` and `id`)
+- `DELETE /api/collection_manager/collection` — delete an entry (include `collection` and `id`)
+- `GET /api/collection_manager/database?collection=<key>` — export one collection
+- `POST /api/collection_manager/database?collection=<key>` — replace one collection
   from a backup containing the same collection key
-- The previous `/api/plant_manager/plants` and `/api/plant_manager/corals`
-  endpoints remain available for compatibility.
+- Previous `/api/plant_manager/...` endpoints remain available for compatibility.
 
 Each entry requires a non-empty `name`. `species`, `location`, `notes`, and
 `tags` are optional. Tags are stored as unique, trimmed strings.
