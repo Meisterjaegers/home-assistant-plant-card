@@ -5,8 +5,9 @@ from uuid import uuid4
 
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
 
-from .const import DOMAIN
+from .const import DOMAIN, STORAGE_VERSION
 
 _COLLECTION_PATTERN = re.compile(r"^[a-z0-9_-]{1,40}$")
 
@@ -51,14 +52,20 @@ def _normalize_entry(payload, existing=None):
 
 async def _save_collection(hass, collection, entries):
     data = hass.data[DOMAIN]
-    collections = {**data["collections"], collection: entries}
-    stored = {
-        "collections": collections,
-        "plants": collections.get("plants", []),
-        "corals": collections.get("corals", []),
-    }
-    await data["store"].async_save(stored)
-    data["collections"] = collections
+    collection_store = data["collection_stores"].get(collection)
+    if collection_store is None:
+        collection_store = Store(
+            hass,
+            STORAGE_VERSION,
+            f"{DOMAIN}_collection_{collection}",
+        )
+        collection_names = sorted([*data["collections"], collection])
+        await data["index_store"].async_save({"collections": collection_names})
+        data["collection_stores"][collection] = collection_store
+        data["collections"][collection] = []
+
+    await collection_store.async_save({"items": entries})
+    data["collections"][collection] = entries
 
 
 def _normalize_import_collection(entries, collection):
@@ -88,14 +95,32 @@ class DatabaseView(HomeAssistantView):
     def __init__(self, hass: HomeAssistant):
         self.hass = hass
 
-    def _database(self):
+    def _collection(self, request, payload=None):
+        try:
+            collection = _validate_collection_name(request.query.get("collection"))
+            if payload is not None:
+                body_collection = _validate_collection_name(payload.get("collection"))
+        except ValueError as err:
+            raise ValueError("A valid collection key is required") from err
+        if payload is not None and body_collection != collection:
+            raise ValueError("The collection key does not match the request")
+        return collection
+
+    def _backup(self, collection):
         return {
-            "version": 2,
-            "collections": deepcopy(self.hass.data[DOMAIN]["collections"]),
+            "version": 3,
+            "collection": collection,
+            "entries": deepcopy(
+                self.hass.data[DOMAIN]["collections"].get(collection, [])
+            ),
         }
 
     async def get(self, _request):
-        return self.json(self._database())
+        try:
+            collection = self._collection(_request)
+        except ValueError as err:
+            return self.json_message(str(err), status_code=400)
+        return self.json(self._backup(collection))
 
     async def post(self, request):
         try:
@@ -106,31 +131,28 @@ class DatabaseView(HomeAssistantView):
         if not isinstance(payload, dict) or type(payload.get("version")) is not int:
             return self.json_message("Unsupported backup format", status_code=400)
         try:
+            collection = self._collection(request, payload)
             if payload["version"] == 1:
-                imported = {
-                    "plants": payload.get("plants"),
-                    "corals": payload.get("corals"),
-                }
+                entries = payload.get(collection)
             elif payload["version"] == 2 and isinstance(payload.get("collections"), dict):
-                imported = payload["collections"]
+                entries = payload["collections"].get(collection)
+            elif (
+                payload["version"] == 3
+                and payload.get("collection") == collection
+            ):
+                entries = payload.get("entries")
             else:
                 return self.json_message("Unsupported backup format", status_code=400)
-
-            collections = {}
-            for name, entries in imported.items():
-                _validate_collection_name(name)
-                collections[name] = _normalize_import_collection(entries, name)
+            if entries is None:
+                return self.json_message(
+                    f"Backup does not contain collection {collection}",
+                    status_code=400,
+                )
+            normalized = _normalize_import_collection(entries, collection)
         except ValueError as err:
             return self.json_message(str(err), status_code=400)
 
-        data = self.hass.data[DOMAIN]
-        stored = {
-            "collections": collections,
-            "plants": collections.get("plants", []),
-            "corals": collections.get("corals", []),
-        }
-        await data["store"].async_save(stored)
-        data["collections"] = collections
+        await _save_collection(self.hass, collection, normalized)
         return self.json({"success": True})
 
 
@@ -152,11 +174,15 @@ class CollectionManagerView(HomeAssistantView):
             return self.collection
         if payload is not None and not isinstance(payload, dict):
             raise ValueError("Request body must be an object")
-        name = request.query.get("collection") if payload is None else payload.get("collection")
         try:
-            return _validate_collection_name(name)
+            name = _validate_collection_name(request.query.get("collection"))
+            if payload is not None:
+                body_name = _validate_collection_name(payload.get("collection"))
         except ValueError as err:
             raise ValueError("A valid collection key is required") from err
+        if payload is not None and body_name != name:
+            raise ValueError("The collection key does not match the request")
+        return name
 
     async def get(self, request):
         try:

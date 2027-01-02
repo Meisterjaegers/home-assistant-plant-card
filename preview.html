@@ -141,33 +141,27 @@
         const hass = {
           async callApi(method, path, body) {
             const url = new URL(path, window.location.href);
+            const endpoint = url.pathname.split("/").pop();
             const collection =
               url.searchParams.get("collection") ||
               (body && body.collection) ||
-              url.pathname.split("/").pop();
-            if (collection === "database") {
+              endpoint;
+            if (endpoint === "database") {
               if (method === "GET") {
                 return {
-                  version: 2,
-                  collections: Object.fromEntries(
-                    Object.entries(sampleCollections).map(([name, entries]) => [
-                      name,
-                      entries.map((entry) => ({ ...entry, tags: [...entry.tags] })),
-                    ]),
-                  ),
+                  version: 3,
+                  collection,
+                  entries: (sampleCollections[collection] || []).map((entry) => ({
+                    ...entry,
+                    tags: [...entry.tags],
+                  })),
                 };
               }
               if (method === "POST") {
-                const collections = body.version === 1
-                  ? { plants: body.plants, corals: body.corals }
-                  : body.collections;
-                Object.keys(sampleCollections).forEach((name) => delete sampleCollections[name]);
-                Object.entries(collections).forEach(([name, entries]) => {
-                  sampleCollections[name] = entries.map((entry) => ({
-                    ...entry,
-                    tags: [...entry.tags],
-                  }));
-                });
+                sampleCollections[collection] = body.entries.map((entry) => ({
+                  ...entry,
+                  tags: [...entry.tags],
+                }));
                 return { success: true };
               }
             }

@@ -7,26 +7,24 @@ Entries can have multiple tags and be filtered by name, location, and tags.
 ## Data storage
 
 The integration persists data with Home Assistant's `Store` helper in its
-`.storage` directory. Home Assistant manages persistence and backups; do not edit
-the storage file by hand. Collections are kept separately by their configured
-key:
+`.storage` directory. Each configured collection key gets its own storage
+record, so importing, exporting, or changing one collection does not affect the
+others. A small index tracks the collection keys. Home Assistant manages
+persistence and backups; do not edit the storage files by hand. A collection
+record contains:
 
 ```json
 {
-  "collections": {
-    "plants": [
-      {
-        "id": "a-unique-id",
-        "name": "Monstera",
-        "species": "Monstera deliciosa",
-        "location": "Living room",
-        "tags": ["tropical", "bright-indirect-light"],
-        "notes": ""
-      }
-    ],
-    "corals": [],
-    "orchids": []
-  }
+  "items": [
+    {
+      "id": "a-unique-id",
+      "name": "Monstera",
+      "species": "Monstera deliciosa",
+      "location": "Living room",
+      "tags": ["tropical", "bright-indirect-light"],
+      "notes": ""
+    }
+  ]
 }
 ```
 
@@ -44,14 +42,14 @@ than Home Assistant's Recorder database.
 
 1. In HACS, open **⋮ → Custom repositories**.
 2. Add `https://github.com/Meisterjaegers/home-assistant-plant-card` with the
-category **Integration**, then download **Collection Manager**.
+   category **Integration**, then download **Collection Manager**.
 3. Restart Home Assistant and add **Collection Manager** from
    **Settings → Devices & services → Add integration**.
 4. Register the card JavaScript as a dashboard resource:
    - Open **Settings → Dashboards** and select **Resources** (in some Home
      Assistant versions, open the top-right **⋮** menu and choose **Resources**).
    - Choose **Add resource**.
-   - Enter `/plant_manager/collection-manager-card.js?v=0.9.0` as the URL and select
+   - Enter `/plant_manager/collection-manager-card.js?v=0.10.0` as the URL and select
      **JavaScript module** as the resource type. Save.
    - If **Resources** is not shown, enable **Advanced Mode** in your user
      profile and check again.
@@ -76,15 +74,16 @@ category **Integration**, then download **Collection Manager**.
    lovelace:
      mode: yaml
      resources:
-       - url: /plant_manager/collection-manager-card.js?v=0.9.0
+       - url: /plant_manager/collection-manager-card.js?v=0.10.0
          type: module
    ```
 
    Then add the card YAML to the dashboard's YAML configuration.
 
-Use the same `collection` key on multiple cards to show and edit the same data.
-Different keys keep their entries separate. Keys must contain 1–40 lowercase
-letters, numbers, underscores, or hyphens. Existing dashboards using
+Each collection key is stored independently. Cards using the same `collection`
+key share that collection; different keys have separate data and backups. Keys
+must contain 1–40 lowercase letters, numbers, underscores, or hyphens.
+Existing dashboards using
 `custom:plant-manager-card` or `custom:coral-manager-card` continue to work.
 
 The integration and card are installed together by HACS. The Lovelace
@@ -102,6 +101,9 @@ iOS-inspired controls and follows Home Assistant's active theme.
 - `POST /api/plant_manager/collection` — create an entry (include `collection`)
 - `PUT /api/plant_manager/collection` — update an entry (include `collection` and `id`)
 - `DELETE /api/plant_manager/collection` — delete an entry (include `collection` and `id`)
+- `GET /api/plant_manager/database?collection=<key>` — export one collection
+- `POST /api/plant_manager/database?collection=<key>` — replace one collection
+  from a backup containing the same collection key
 - The previous `/api/plant_manager/plants` and `/api/plant_manager/corals`
   endpoints remain available for compatibility.
 
@@ -121,10 +123,11 @@ dashboard still shows an older design, update its resource URL to include the
 current `?v=` version and hard-refresh the browser.
 
 When **Bearbeiten** is enabled, use **Exportieren** to download a JSON backup of
-all collections. **Importieren** replaces all existing data after confirmation.
-Version 1 backups containing plants and corals remain importable; new backups
-use version 2 and include every configured collection. Invalid backups are
-rejected without changing stored data.
+the card's current collection. **Importieren** replaces only that collection
+after confirmation; other collections remain unchanged. Version 1 and 2
+combined backups remain importable for their matching collection. New backups
+use version 3 and contain only the selected collection. Invalid or mismatched
+backups are rejected without changing stored data.
 
 ## Development
 

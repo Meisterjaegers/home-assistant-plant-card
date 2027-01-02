@@ -23,7 +23,9 @@ class CollectionManagerCard extends HTMLElement {
     this.editingItem = null;
     this.editMode = false;
     this.addFormOpen = false;
-    this.handleDatabaseUpdated = () => this.loadItems();
+    this.handleDatabaseUpdated = (event) => {
+      if (!event.detail || event.detail.collection === this.collection) this.loadItems();
+    };
   }
 
   connectedCallback() {
@@ -71,6 +73,10 @@ class CollectionManagerCard extends HTMLElement {
 
   get collectionPath() {
     return `plant_manager/collection?collection=${encodeURIComponent(this.collection)}`;
+  }
+
+  get databasePath() {
+    return `plant_manager/database?collection=${encodeURIComponent(this.collection)}`;
   }
 
   set hass(hass) {
@@ -174,14 +180,14 @@ class CollectionManagerCard extends HTMLElement {
 
   async exportDatabase() {
     try {
-      const database = await this._hass.callApi("GET", "plant_manager/database");
-      const blob = new Blob([JSON.stringify(database, null, 2)], {
+      const backup = await this._hass.callApi("GET", this.databasePath);
+      const blob = new Blob([JSON.stringify(backup, null, 2)], {
         type: "application/json",
       });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `collection-manager-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      link.download = `collection-manager-${this.collection}-backup-${new Date().toISOString().slice(0, 10)}.json`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 0);
       this.error = "";
@@ -194,35 +200,44 @@ class CollectionManagerCard extends HTMLElement {
   async importDatabase(file) {
     try {
       const backup = JSON.parse(await file.text());
-      if (
-        !backup ||
-        ![1, 2].includes(backup.version) ||
-        (backup.version === 1 &&
-          (!Array.isArray(backup.plants) || !Array.isArray(backup.corals))) ||
-        (backup.version === 2 &&
-          (!backup.collections || typeof backup.collections !== "object" ||
-            Array.isArray(backup.collections) ||
-            Object.values(backup.collections).some((entries) => !Array.isArray(entries))))
+      let entries;
+      if (backup && backup.version === 3 && backup.collection === this.collection) {
+        entries = backup.entries;
+      } else if (
+        backup &&
+        backup.version === 2 &&
+        backup.collections &&
+        !Array.isArray(backup.collections)
       ) {
-        throw new Error("Unsupported backup format");
+        entries = backup.collections[this.collection];
+      } else if (backup && backup.version === 1 && this.collection === "plants") {
+        entries = backup.plants;
+      } else if (backup && backup.version === 1 && this.collection === "corals") {
+        entries = backup.corals;
+      }
+      if (!Array.isArray(entries)) {
+        throw new Error("Backup does not contain this collection");
       }
 
-      const collections = backup.version === 1
-        ? { plants: backup.plants, corals: backup.corals }
-        : backup.collections;
-      const collectionSummary = Object.entries(collections)
-        .map(([name, entries]) => `${entries.length} ${name}`)
-        .join(", ");
+      const collectionBackup = {
+        version: 3,
+        collection: this.collection,
+        entries,
+      };
       const confirmed = window.confirm(
-        `Der Import ersetzt alle vorhandenen Sammlungen durch die Sicherung (${collectionSummary || "leer"}). Fortfahren?`,
+        `Der Import ersetzt nur die Sammlung „${this.collection}“ (${entries.length} ${this.plural}). Andere Sammlungen bleiben unverändert. Fortfahren?`,
       );
       if (!confirmed) return;
 
-      await this._hass.callApi("POST", "plant_manager/database", backup);
+      await this._hass.callApi("POST", this.databasePath, collectionBackup);
       this.editingItem = null;
       this.addFormOpen = false;
       this.error = "";
-      window.dispatchEvent(new Event("collection-manager-database-updated"));
+      window.dispatchEvent(
+        new CustomEvent("collection-manager-database-updated", {
+          detail: { collection: this.collection },
+        }),
+      );
       await this.loadItems();
     } catch (error) {
       this.error = "Import fehlgeschlagen. Prüfe die Sicherungsdatei und versuche es erneut.";
